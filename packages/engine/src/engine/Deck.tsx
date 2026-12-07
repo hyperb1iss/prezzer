@@ -13,7 +13,7 @@ import { themeToCssVars } from '../theme/tokens'
 import type { ActDef, SlideDef } from '../types'
 import { SlideWidgetProvider, useSlideWidgets } from '../widgets/registry'
 import { BeatAudit } from './BeatAudit'
-import { DeckProvider, useDeck } from './DeckContext'
+import { DeckContext, DeckProvider, useDeck } from './DeckContext'
 import { isPresenterWindow, usePresenterAudience } from './presenterBridge'
 import { PresenterView } from './PresenterView'
 import { isPrintWindow, PrintView } from './PrintView'
@@ -50,7 +50,8 @@ function DeckShell({
   Pick<DeckProps, 'designWidth' | 'designHeight' | 'showProgressRail' | 'showScanlines'>
 > &
   Pick<DeckProps, 'extraChrome' | 'minScale' | 'maxScale'>) {
-  const { slideIndex, direction, next, prev, slides, theme } = useDeck()
+  const deck = useDeck()
+  const { slideIndex, direction, next, prev, slides, theme } = deck
   const { startNextWidget } = useSlideWidgets()
   // Grid and help are exclusive modals (one aria-modal surface at a time);
   // notes is a pinned panel a presenter keeps open across the whole talk.
@@ -145,9 +146,14 @@ function DeckShell({
               title={def.title}
               transition={def.transition}
             >
-              <BeatAudit key={def.id} id={def.id} beats={def.beats}>
-                <SlideComponent />
-              </BeatAudit>
+              {/* AnimatePresence renders a leaving slide from its last element,
+                  so this snapshot keeps the beat it left on. Read live, the
+                  exit would replay the slide's first beat on the way out. */}
+              <DeckContext.Provider value={deck}>
+                <BeatAudit key={def.id} id={def.id} beats={def.beats}>
+                  <SlideComponent />
+                </BeatAudit>
+              </DeckContext.Provider>
             </SlideContainer>
           </AnimatePresence>
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useImperativeHandle, useRef, useState } from 'react'
 import type { SlideDef } from '../types'
 import { Beat } from './Beat'
@@ -108,6 +108,19 @@ describe('Deck', () => {
     expect(action.closest('[inert]')).toBeTruthy()
 
     fireEvent.keyDown(window, { key: ' ' })
+    expect(action.closest('[inert]')).toBeNull()
+  })
+
+  test('a leaving slide keeps the beat it left on', () => {
+    render(<Deck slides={deckWith(BeatState, 2)} showProgressRail={false} />)
+    fireEvent.keyDown(window, { key: ' ' })
+    fireEvent.keyDown(window, { key: ' ' })
+
+    // Mid-exit, the deck is already on slide two; the first slide's reveal
+    // must not collapse back to its first beat on the way out.
+    expect(window.location.hash).toBe('#2')
+    const leaving = screen.getByRole('region', { name: 'first' })
+    const action = within(leaving).getByRole('button', { hidden: true, name: 'revealed action' })
     expect(action.closest('[inert]')).toBeNull()
   })
 

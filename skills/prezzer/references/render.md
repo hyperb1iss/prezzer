@@ -76,7 +76,7 @@ The Chromium that playwright-core 1.64 installs is a Chrome for Testing build an
 
 ## Determinism, and where it ends
 
-The page runs on the renderer's clock: timers, animation frames, `Date`, and `performance.now()` advance only between frames, every timer fires at its exact due time with the page settled before the next, every Web Animation and CSS animation is pinned to film time (including `reverse()` and playback-rate changes), `Math.random` and `crypto.getRandomValues` are seeded, and fonts and images finish decoding before any frame shows them.
+The page runs on the renderer's clock: timers, animation frames, `Date`, and `performance.now()` advance only between frames, every timer fires at its exact due time with the page settled before the next, every Web Animation and CSS animation is pinned to film time (including `reverse()`, playback-rate changes, and start times set in the future), `document.timeline.currentTime` reads the same clock, `Math.random` and `crypto.getRandomValues` are seeded, and fonts and images finish decoding before any frame shows them.
 
 Page state matches across runs and across worker counts, and the per-frame checks in the film step catch drift: every worker compares each frame's DOM mutation count and running-animation count with the plan. Pixels are almost exact. GPU rasterization of blurred glows and of text on an animating layer can wobble by a few color levels, and how often that shows up depends on the run. Measured on a 456-frame 1080p render of a real talk (title, beat reveals, a rolling H.264 clip):
 
@@ -88,7 +88,7 @@ Page state matches across runs and across worker counts, and the per-frame check
 
 So runs at the same worker count are usually byte-identical, and worker counts differ only by glow-level noise. The repository's render test films the same range with one worker and with two and allows up to 1% of a frame's pixels to move by more than 32 levels. That tolerance only guards pixels; drift in page state usually fails the render first, through the per-frame checks. The encode itself is deterministic: when every frame matches, the MP4 is bit-identical too. When a frame differs by even one level, the MP4 bytes differ from there to the next keyframe, so compare frames rather than MP4 hashes.
 
-Things a deck can do that break this: fetching data from the network at runtime, animating a `<canvas>` from a source other than `requestAnimationFrame` and timers, or reading real time from somewhere the clock does not cover. Known uncovered sources: a `Worker` or an iframe, `Intl.DateTimeFormat().format()` called with no date (it reads the real clock internally), `performance.timeOrigin`, `event.timeStamp`, and `document.timeline.currentTime`. The bake inlines assets, so a normally built deck rarely touches any of these.
+Things a deck can do that break this: fetching data from the network at runtime, animating a `<canvas>` from a source other than `requestAnimationFrame` and timers, or reading real time from somewhere the clock does not cover. Known uncovered sources: a `Worker` or an iframe, `Intl.DateTimeFormat().format()` called with no date (it reads the real clock internally), `performance.timeOrigin`, and `event.timeStamp`. The bake inlines assets, so a normally built deck rarely touches any of these.
 
 ## Programmatic use
 

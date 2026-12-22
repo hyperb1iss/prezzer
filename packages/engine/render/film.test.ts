@@ -99,6 +99,37 @@ describe.skipIf(!ready)('film runtime', () => {
     await page.context().close()
   })
 
+  test('films an animation that starts by setting a start time in the future', async () => {
+    const { page, film } = await open()
+    // Motion composes transforms this way: an idle Animation, set in motion
+    // by its startTime, never by animate() or play().
+    await page.evaluate(() => {
+      const element = document.body.appendChild(document.createElement('div'))
+      const slide = new Animation(
+        new KeyframeEffect(element, [{ opacity: 0 }, { opacity: 1 }], {
+          duration: 200,
+          fill: 'both',
+        })
+      )
+      slide.startTime = Number(document.timeline.currentTime) + 100
+      ;(window as unknown as Probe).slide = slide
+    })
+    const read = () =>
+      page.evaluate(() => {
+        const slide = (window as unknown as Probe).slide as Animation
+        return { time: Number(slide.currentTime), start: slide.startTime, state: slide.playState }
+      })
+    await Bun.sleep(150)
+    expect((await film.advance(50, true)).running).toBe(1)
+    expect(await read()).toEqual({ time: -50, start: 100, state: 'running' })
+    await Bun.sleep(150)
+    expect((await film.advance(150, true)).running).toBe(1)
+    expect(await read()).toEqual({ time: 100, start: 100, state: 'running' })
+    await Bun.sleep(150)
+    expect((await film.advance(150, true)).running).toBe(0)
+    await page.context().close()
+  })
+
   test('serves film time through Date, including Date subclasses', async () => {
     const { page, film } = await open()
     await film.advance(250, false)

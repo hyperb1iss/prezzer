@@ -4,7 +4,7 @@
   "private": true,
   "description": "Build cinematic, interactive presentations with Bun and React",
   "type": "module",
-  "packageManager": "bun@1.4.0",
+  "packageManager": "bun@1.5.0",
   "workspaces": [
     "packages/*",
     "examples/*"

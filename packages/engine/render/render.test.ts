@@ -77,6 +77,32 @@ function changedShare(a: Uint8Array, b: Uint8Array, threshold: number): number {
   return changed / (a.length / 3)
 }
 
+/** Bakes a deck that uses the engine and nothing else, and returns the built file. */
+async function bakeDeck(project: string, slides: string): Promise<string> {
+  const from = (name: string) => JSON.stringify(Bun.resolveSync(name, engineRoot))
+  const built = (name: string) => JSON.stringify(join(engineRoot, 'dist', name))
+  await Bun.write(
+    join(project, 'index.html'),
+    '<!doctype html><div id="root"></div><script type="module" src="./main.ts"></script>'
+  )
+  await Bun.write(
+    join(project, 'main.ts'),
+    `import { createElement } from ${from('react')}
+import { createRoot } from ${from('react-dom/client')}
+import { Deck } from ${built('index.js')}
+import ${built('styles.css')}
+const slides = [${slides}]
+createRoot(document.getElementById('root')).render(createElement(Deck, { slides }))
+`
+  )
+  const bake = spawnSync('bun', [join(engineRoot, 'bin/prezzer.ts'), 'build'], {
+    cwd: project,
+    encoding: 'utf8',
+  })
+  if (bake.status !== 0) throw new Error(`deck bake failed: ${bake.stderr}`)
+  return join(project, 'dist/index.html')
+}
+
 /**
  * Settles before asserting. `expect(promise).rejects` waits on a nested event
  * loop in Bun, which starves the browser's pipe and turns a second into 30.
@@ -248,37 +274,36 @@ describe.skipIf(!ready)('prezzer render', () => {
   })
 
   test('fails on a slide that throws instead of filming its error card', async () => {
-    const project = join(scratch, 'crashing')
-    const from = (name: string) => JSON.stringify(Bun.resolveSync(name, engineRoot))
-    await Bun.write(
-      join(project, 'index.html'),
-      '<!doctype html><div id="root"></div><script type="module" src="./main.ts"></script>'
+    const file = await bakeDeck(
+      join(scratch, 'crashing'),
+      `{ id: 'S1', title: 'fine', component: () => 'fine' },
+       { id: 'S2', title: 'broken', component: () => { throw new Error('no such chart') } }`
     )
-    await Bun.write(
-      join(project, 'main.ts'),
-      `import { createElement } from ${from('react')}
-import { createRoot } from ${from('react-dom/client')}
-import { Deck } from ${JSON.stringify(join(engineRoot, 'dist/index.js'))}
-const slides = [
-  { id: 'S1', title: 'fine', component: () => 'fine' },
-  { id: 'S2', title: 'broken', component: () => { throw new Error('no such chart') } },
-]
-createRoot(document.getElementById('root')).render(createElement(Deck, { slides }))
-`
-    )
-    const bake = spawnSync('bun', [join(engineRoot, 'bin/prezzer.ts'), 'build'], {
-      cwd: project,
-      encoding: 'utf8',
-    })
-    expect(bake.stderr).toBe('')
     const timeline = resolveTimeline({ fps: 10, scale: 0.25, hold: 1 })
     const out = join(scratch, 'crashing.mp4')
-    expect(
-      await failure(
-        renderDeck({ file: join(project, 'dist/index.html'), timeline, out, workers: 1 })
-      )
-    ).toContain('slide 2 could not render: no such chart')
+    expect(await failure(renderDeck({ file, timeline, out, workers: 1 }))).toContain(
+      'slide 2 could not render: no such chart'
+    )
     expect(existsSync(out)).toBe(false)
+  }, 60_000)
+
+  test('prints one page per slide without a CSS reset in the deck', async () => {
+    const file = await bakeDeck(
+      join(scratch, 'printed'),
+      `{ id: 'S1', title: 'one', component: () => 'one' },
+       { id: 'S2', title: 'two', component: () => 'two' },
+       { id: 'S3', title: 'three', component: () => 'three' }`
+    )
+    const browser = await launchBrowser()
+    try {
+      const page = await browser.newPage()
+      await page.goto(`${pathToFileURL(file).href}?print`)
+      await page.waitForSelector('.prezzer-print-page')
+      const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true })
+      expect(pdf.toString('latin1').match(/\/Type \/Page\b(?!s)/g)).toHaveLength(3)
+    } finally {
+      await browser.close()
+    }
   }, 60_000)
 
   test('refuses an output no encode could be written to, before filming', async () => {

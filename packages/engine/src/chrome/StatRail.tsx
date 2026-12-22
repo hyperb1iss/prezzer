@@ -13,6 +13,7 @@ export function StatRail({ stats }: { stats: Stat[] }) {
       {stats.map((stat, index) => (
         <motion.div
           key={stat.label}
+          className="prezzer-stat"
           initial={{ opacity: 0, x: 30 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ ...springs.smooth, delay: 0.4 + index * 0.12 }}

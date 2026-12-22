@@ -7,6 +7,7 @@ const result = await Bun.build({
   entrypoints: [
     './src/index.ts',
     './src/chrome/index.ts',
+    './src/layouts/index.tsx',
     './src/widgets/registry.tsx',
     './src/theme/index.ts',
     './src/motion/animations.ts',
@@ -35,7 +36,7 @@ const defaults = Object.entries(themeToCssVars(silkCircuit)).map(
   ([name, value]) => `  ${name}: ${value};`
 )
 const sheets = await Promise.all(
-  ['shell', 'chrome', 'console', 'backdrop', 'markdown'].map((name) =>
+  ['shell', 'chrome', 'console', 'backdrop', 'layouts', 'markdown'].map((name) =>
     Bun.file(`./src/styles/${name}.css`).text()
   )
 )

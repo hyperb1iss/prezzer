@@ -18,6 +18,7 @@
 }
 
 .prezzer-slide-tag {
+  padding: 1px 16px;
   color: var(--prezzer-color-highlight);
 }
 
@@ -25,7 +26,7 @@
    legible over a figure, a photo, or a section break. */
 .prezzer-progress {
   position: absolute;
-  bottom: 12px;
+  bottom: 2px;
   left: 50%;
   z-index: var(--prezzer-layer-navigation);
   display: flex;
@@ -51,7 +52,7 @@
 .prezzer-progress-step {
   display: grid;
   min-width: 0;
-  height: 36px;
+  height: 32px;
   padding: 0 min(2px, 8%);
   flex: 1 1 0;
   align-items: center;
@@ -89,11 +90,11 @@
 .prezzer-progress-readout {
   position: absolute;
   right: 24px;
-  bottom: 14px;
+  bottom: 4px;
   z-index: var(--prezzer-layer-navigation);
   display: flex;
   align-items: center;
-  min-height: 32px;
+  min-height: 28px;
   padding: 0 14px;
   gap: 16px;
   color: var(--prezzer-color-text-muted);
@@ -159,7 +160,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 32px;
-  margin-bottom: 48px;
+  margin-bottom: 40px;
 }
 
 .prezzer-slide-header-copy {
@@ -170,9 +171,10 @@
   display: flex;
   align-items: center;
   gap: 18px;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
   font-family: var(--prezzer-font-label);
   font-size: 24px;
+  line-height: 28px;
   letter-spacing: var(--prezzer-style-label-tracking);
   text-transform: var(--prezzer-style-label-case);
 }
@@ -183,13 +185,12 @@
 
 .prezzer-slide-title {
   margin: 0;
-  max-width: 24em;
   color: var(--prezzer-color-text-primary);
   font-family: var(--prezzer-font-display);
-  font-size: calc(76px * var(--prezzer-style-display-scale));
+  font-size: calc(72px * var(--prezzer-style-display-scale));
   font-weight: var(--prezzer-style-display-weight);
   letter-spacing: var(--prezzer-style-display-tracking);
-  line-height: 1.08;
+  line-height: 1.15;
   text-transform: var(--prezzer-style-display-case);
   text-wrap: balance;
 }

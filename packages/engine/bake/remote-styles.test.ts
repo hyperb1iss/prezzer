@@ -123,6 +123,17 @@ describe('inlineRemoteStyles', () => {
     expect(failures).toEqual([])
   })
 
+  test('reads an unquoted import whose URL holds a semicolon', async () => {
+    const url = `http://127.0.0.1:${server.port}/css2?family=Inter:wght@400;700&display=swap`
+    const { html, failures } = await bake(
+      `<style>@import url(${url}) screen; body { margin: 0 }</style>`
+    )
+    expect(failures).toEqual([])
+    expect(html).toStartWith('<style>@media screen{.a::after')
+    expect(html).toEndWith('body { margin: 0 }</style>')
+    expect(html).not.toContain('display=swap')
+  })
+
   test('applies the async loading idioms and drops the preload behind them', async () => {
     const { html } = await bake(
       link('/evil.css', `media="print" onload="this.media='all'"`) +

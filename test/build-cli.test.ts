@@ -96,6 +96,17 @@ describe('prezzer build', () => {
     expect(stderr).toBe('')
   })
 
+  test('fails on a script import with a query instead of baking a blank deck', async () => {
+    const project = await createProject({
+      'index.html': entry(),
+      'main.ts': "import hero from '/hero.svg?url'\ndocument.title = hero",
+      'public/hero.svg': svg,
+    })
+    const { code, stderr } = await runPrezzer(project, ['build'])
+    expect(code).toBe(1)
+    expect(stderr).toContain('/hero.svg?url')
+  })
+
   test('matches URL-encoded references and skips dotfile warnings', async () => {
     const { html, stderr } = await bake({
       'index.html': entry('', '<img src="/my%20file.png" alt="spaced">'),

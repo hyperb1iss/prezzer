@@ -4,6 +4,9 @@ import { parseMarkdownDeck } from './markdown-loader'
 
 const peerDependency = /^(?:motion|react|react-dom)(?:\/.*)?$/
 
+/** Import kinds that come from JavaScript, as opposed to HTML or CSS */
+const scriptImport = /^(?:import-statement|dynamic-import|require-call|require-resolve)$/
+
 const inInstallCache = (path: string) => path.replaceAll('\\', '/').includes('/install/cache/')
 
 // The emitted markdown module must import the runtime factory from wherever
@@ -54,7 +57,7 @@ const prezzerPlugin: BunPlugin = {
     // which the bundler cannot resolve on its own: in dev that fails the
     // whole page, in the bake it fails the build. Real on-disk absolute
     // paths pass through untouched.
-    builder.onResolve({ filter: /^\// }, async ({ path: reference }) => {
+    builder.onResolve({ filter: /^\// }, async ({ path: reference, kind }) => {
       const suffixAt = reference.search(/[?#]/)
       const path = suffixAt === -1 ? reference : reference.slice(0, suffixAt)
       const suffix = suffixAt === -1 ? '' : reference.slice(suffixAt)
@@ -73,6 +76,9 @@ const prezzerPlugin: BunPlugin = {
         if (await Bun.file(publicPath).exists()) {
           // A query or fragment (an SVG sprite's #icon) only survives when the
           // reference stays a URL: dev serves it and the bake inlines it.
+          // A script import would survive as a module the browser refuses, and
+          // the deck would open blank, so that stays a build error.
+          if (suffix && scriptImport.test(kind)) return undefined
           if (suffix)
             return { path: `/${projectPath.replaceAll(sep, '/')}${suffix}`, external: true }
           bundlerResolvedAssets.add(publicPath.normalize('NFC'))

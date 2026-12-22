@@ -153,7 +153,9 @@ class StyleBaker {
   /** Splices in every remote `@import`; those that fail move to the front, where they stay valid. */
   private async imports(text: string, base: string | null, depth: number) {
     const skip = /(?:\s+|\/\*[\s\S]*?\*\/|@charset[^;]*;|@layer[^{;]*;)/iy
-    const rule = /@import\s*(?:url\(\s*)?(?:"([^"]*)"|'([^']*)'|([^\s"');]+))\s*\)?([^;]*)(?:;|$)/iy
+    // A URL may hold semicolons, as Google Fonts does between weights.
+    const rule =
+      /@import\s*(?:url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s"')]+))\s*\)|"([^"]*)"|'([^']*)')([^;]*)(?:;|$)/iy
     const kept: string[] = []
     let css = ''
     let at = 0
@@ -172,10 +174,12 @@ class StyleBaker {
       }
       const match = take(rule)
       if (!match) break
-      const url = remoteUrl(match[1] ?? match[2] ?? match[3] ?? '', base)
+      const [statement = '', ...groups] = match
+      const conditions = groups.pop() ?? ''
+      const url = remoteUrl(groups.find((group) => group !== undefined) ?? '', base)
       const sheet = url ? await this.sheet(url, null, depth + 1) : null
-      if (sheet === null) kept.push(match[0])
-      else css += `${underConditions(sheet, match[4] ?? '')}\n`
+      if (sheet === null) kept.push(statement)
+      else css += `${underConditions(sheet, conditions)}\n`
     }
     const layers = kept.filter((entry) => /^@layer/i.test(entry))
     const failed = kept.filter((entry) => !/^@layer/i.test(entry))

@@ -57,10 +57,15 @@ function createFetcher(timeout: number) {
         throw error
       })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
-      const type = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? ''
-      // A sign-in or parking page answers 200 for every path.
-      if (type === 'text/html') throw new Error('it answered with a web page')
-      return { url: response.url || url, type, bytes: await response.bytes() }
+      const bytes = await response.bytes()
+      let type = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? ''
+      if (type === 'text/html') {
+        // A sign-in or parking page answers 200 for every path. Google also
+        // labels some fonts this way, and only binary files hold a NUL byte.
+        if (!bytes.subarray(0, 512).includes(0)) throw new Error('it answered with a web page')
+        type = ''
+      }
+      return { url: response.url || url, type, bytes }
     } catch (error) {
       const { name, message } = error as Error
       const reason =

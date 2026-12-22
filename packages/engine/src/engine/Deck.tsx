@@ -1,5 +1,5 @@
-import { AnimatePresence, MotionConfig } from 'motion/react'
-import { type ReactNode, useCallback, useState } from 'react'
+import { AnimatePresence, MotionConfig, motion } from 'motion/react'
+import { type ReactNode, useCallback, useMemo, useState } from 'react'
 import { GridOverview } from '../chrome/GridOverview'
 import { ProgressRail } from '../chrome/ProgressRail'
 import { RolloutBadge } from '../chrome/RolloutBadge'
@@ -14,9 +14,10 @@ import type { ActDef, SlideDef } from '../types'
 import { SlideWidgetProvider, useSlideWidgets } from '../widgets/registry'
 import { BeatAudit } from './BeatAudit'
 import { DeckContext, DeckProvider, useDeck } from './DeckContext'
-import { isPresenterWindow, usePresenterAudience } from './presenterBridge'
 import { PresenterView } from './PresenterView'
 import { isPrintWindow, PrintView } from './PrintView'
+import { isPresenterWindow, usePresenterAudience } from './presenterBridge'
+import { SlideBoundary } from './SlideBoundary'
 import { SlideContainer } from './SlideContainer'
 import { useKeyboardShortcuts } from './useKeyboardShortcuts'
 
@@ -35,36 +36,46 @@ export interface DeckProps {
   /** Extra presenter chrome rendered outside the scaled canvas */
   extraChrome?: ReactNode | undefined
   showProgressRail?: boolean | undefined
+  /** Scanlines appear only in themes that carry them; false turns them off everywhere */
   showScanlines?: boolean | undefined
+  /** Live slide previews in the `g` overview; false lists titles only */
+  gridPreviews?: boolean | undefined
 }
 
 function DeckShell({
-  designWidth,
-  designHeight,
   minScale,
   maxScale,
   extraChrome,
   showProgressRail,
   showScanlines,
-}: Required<
-  Pick<DeckProps, 'designWidth' | 'designHeight' | 'showProgressRail' | 'showScanlines'>
-> &
+  gridPreviews,
+}: Required<Pick<DeckProps, 'showProgressRail' | 'showScanlines' | 'gridPreviews'>> &
   Pick<DeckProps, 'extraChrome' | 'minScale' | 'maxScale'>) {
   const deck = useDeck()
-  const { slideIndex, direction, next, prev, slides, theme } = deck
+  const { slideIndex, direction, next, prev, slides, theme, canvas, blackout, toggleBlackout } =
+    deck
   const { startNextWidget } = useSlideWidgets()
   // Grid and help are exclusive modals (one aria-modal surface at a time);
   // notes is a pinned panel a presenter keeps open across the whole talk.
   const [modal, setModal] = useState<'grid' | 'help' | null>(null)
   const [notesOpen, setNotesOpen] = useState(false)
   const { toggleFullscreen, exitFullscreen, isFullscreen } = useFullscreen()
-  const { scale, width, height } = useSlideScale({ designWidth, designHeight, minScale, maxScale })
+  const { scale, width, height } = useSlideScale({
+    designWidth: canvas.width,
+    designHeight: canvas.height,
+    minScale,
+    maxScale,
+  })
 
   const toggleModal = useCallback((which: 'grid' | 'help') => {
     setModal((current) => (current === which ? null : which))
   }, [])
 
   const handleEscape = useCallback((): boolean => {
+    if (blackout) {
+      toggleBlackout()
+      return true
+    }
     if (modal) {
       setModal(null)
       return true
@@ -78,11 +89,17 @@ function DeckShell({
       return true
     }
     return false
-  }, [modal, notesOpen, isFullscreen, exitFullscreen])
+  }, [blackout, toggleBlackout, modal, notesOpen, isFullscreen, exitFullscreen])
 
+  // While the screen is covered an advance only uncovers it, so no widget
+  // may start behind the cover.
+  const claimAdvance = useCallback(
+    () => !blackout && startNextWidget(),
+    [blackout, startNextWidget]
+  )
   const advance = useCallback(() => {
-    if (!startNextWidget()) next()
-  }, [next, startNextWidget])
+    if (!claimAdvance()) next()
+  }, [next, claimAdvance])
 
   const { openPresenter } = usePresenterAudience({ advance })
 
@@ -94,7 +111,7 @@ function DeckShell({
     onOpenPresenter: openPresenter,
     onEscape: handleEscape,
     modalOpen: modal !== null,
-    onAdvanceIntercept: startNextWidget,
+    onAdvanceIntercept: claimAdvance,
   })
 
   const overlayOpen = modal !== null || notesOpen
@@ -107,10 +124,13 @@ function DeckShell({
     enabled: !overlayOpen,
   })
 
+  const viewportStyle = { ...themeToCssVars(theme), colorScheme: theme.style.scheme }
+  const slidesCarryThemes = slides.some((slide) => slide.theme !== undefined)
+
   const def = slides[slideIndex]
   if (!def) {
     return (
-      <div className="slide-viewport prezzer-empty-deck" style={themeToCssVars(theme)}>
+      <div className="slide-viewport prezzer-empty-deck" style={viewportStyle}>
         add your first slide to begin
       </div>
     )
@@ -118,7 +138,7 @@ function DeckShell({
   const SlideComponent = def.component
 
   return (
-    <div className="slide-viewport" style={themeToCssVars(theme)}>
+    <div className="slide-viewport" style={viewportStyle}>
       <div
         className="slide-canvas-wrapper"
         aria-hidden={overlayOpen}
@@ -137,7 +157,7 @@ function DeckShell({
             transformOrigin: 'top left',
           }}
         >
-          {showScanlines && <div className="scanlines" />}
+          {showScanlines && theme.style.scanlines > 0 && <div className="scanlines" />}
 
           <AnimatePresence mode="wait" custom={direction}>
             <SlideContainer
@@ -145,13 +165,16 @@ function DeckShell({
               direction={direction}
               title={def.title}
               transition={def.transition}
+              theme={slidesCarryThemes ? theme : undefined}
             >
               {/* AnimatePresence renders a leaving slide from its last element,
                   so this snapshot keeps the beat it left on. Read live, the
                   exit would replay the slide's first beat on the way out. */}
               <DeckContext.Provider value={deck}>
                 <BeatAudit key={def.id} id={def.id} beats={def.beats}>
-                  <SlideComponent />
+                  <SlideBoundary title={def.title}>
+                    <SlideComponent />
+                  </SlideBoundary>
                 </BeatAudit>
               </DeckContext.Provider>
             </SlideContainer>
@@ -167,13 +190,27 @@ function DeckShell({
           old dialog's exit before the replacement mounts — two aria-modal
           surfaces must never coexist. */}
       <AnimatePresence mode="wait">
-        {modal === 'grid' && <GridOverview key="grid" onClose={() => setModal(null)} />}
+        {modal === 'grid' && (
+          <GridOverview key="grid" previews={gridPreviews} onClose={() => setModal(null)} />
+        )}
         {modal === 'help' && <ShortcutHelp key="help" onClose={() => setModal(null)} />}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {blackout && (
+          <motion.div
+            className="prezzer-blackout"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
+          />
+        )}
       </AnimatePresence>
 
       {/* Announces slide changes to screen readers; beats stay quiet. */}
       <div aria-live="polite" className="prezzer-sr-only">
-        {`Slide ${slideIndex + 1} of ${slides.length}: ${def.title}`}
+        {blackout ? 'Screen covered' : `Slide ${slideIndex + 1} of ${slides.length}: ${def.title}`}
       </div>
 
       {extraChrome}
@@ -183,8 +220,8 @@ function DeckShell({
 
 /**
  * Batteries-included deck shell: provider, scaled 16:9 canvas, keyboard and
- * touch nav, notes/grid overlays, badges, progress rail, and the imperative
- * widget registry. A deck is `<Deck slides={slides} acts={acts} />` plus its
+ * touch nav, notes/grid overlays, badges, progress rail, blackout, and the
+ * imperative widget registry. A deck is `<Deck slides={slides} acts={acts} />` plus its
  * slide components; compose DeckProvider and the pieces manually only when
  * the shell's layout doesn't fit.
  */
@@ -200,29 +237,33 @@ export function Deck({
   extraChrome,
   showProgressRail = true,
   showScanlines = true,
+  gridPreviews = true,
 }: DeckProps) {
-  // ?print renders every slide as one fully revealed 16:9 page; PrintView's
+  const canvas = useMemo(
+    () => ({ width: designWidth, height: designHeight }),
+    [designWidth, designHeight]
+  )
+  // ?print renders every slide as one fully revealed page; PrintView's
   // module scope already skipped animations globally for this window.
   if (isPrintWindow()) {
-    return <PrintView slides={slides} acts={acts} theme={theme} />
+    return <PrintView slides={slides} acts={acts} theme={theme} canvas={canvas} />
   }
   // The presenter window is this same artifact opened with ?presenter: it
   // renders the console instead of the shell and mirrors the deck window.
   if (isPresenterWindow()) {
-    return <PresenterView slides={slides} acts={acts} theme={theme} />
+    return <PresenterView slides={slides} acts={acts} theme={theme} canvas={canvas} />
   }
   return (
     <MotionConfig reducedMotion="user">
-      <DeckProvider slides={slides} acts={acts} theme={theme} hashSync={hashSync}>
+      <DeckProvider slides={slides} acts={acts} theme={theme} canvas={canvas} hashSync={hashSync}>
         <SlideWidgetProvider>
           <DeckShell
-            designWidth={designWidth}
-            designHeight={designHeight}
             minScale={minScale}
             maxScale={maxScale}
             extraChrome={extraChrome}
             showProgressRail={showProgressRail}
             showScanlines={showScanlines}
+            gridPreviews={gridPreviews}
           />
         </SlideWidgetProvider>
       </DeckProvider>

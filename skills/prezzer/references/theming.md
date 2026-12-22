@@ -1,76 +1,136 @@
 # Theming
 
-Prezzer ships the SilkCircuit design language: deep-space blacks, electric purple, neon cyan, glow tuned to survive washed-out projectors. Decks **override, never fork**: the two ancestor decks copy-pasted the token file and drifted 15 lines apart, which is exactly what `createTheme` exists to prevent. Do not copy token files into a deck.
+A theme is one object: colors, glow, fonts, layers, and a `style` block for everything that is neither a color nor a typeface (corner radius, rules, display casing, which backdrop figure it draws). The engine ships eight. Pick one, then override what the talk needs. Do not copy token files into a deck: overrides survive engine upgrades and copies drift.
 
 ```tsx
-import { createTheme, Deck } from "prezzer";
+import { createTheme, Deck, blueprint } from "prezzer";
 
-const theme = createTheme({
-  colors: { electricPurple: "#b14cff", background: "#08060f" },
-});
+<Deck slides={slides} theme={blueprint} />;
 
-<Deck slides={slides} theme={theme} />;
+// or start from one and change it
+const theme = createTheme({ colors: { accent: "#ff7a59" } }, blueprint);
 ```
 
-`createTheme` merges each section (`colors`, `glow`, `fonts`, `layers`) shallowly over `silkCircuit`, so override only the tokens the talk needs.
+## The catalog
+
+| Export         | Name           | Ground           | Type                          | Backdrop    | Reach for it when                           |
+| -------------- | -------------- | ---------------- | ----------------------------- | ----------- | ------------------------------------------- |
+| `silkCircuit`  | `silk-circuit` | deep space       | Clash Display, Satoshi        | `orbit`     | Default. Dark rooms, projectors, live demos |
+| `silkDawn`     | `silk-dawn`    | near-white lilac | Clash Display, Satoshi        | `fan`       | Bright rooms and printed handouts           |
+| `blueprint`    | `blueprint`    | cyanotype blue   | Barlow Semi Condensed, Barlow | `draft`     | Architecture, systems, how things fit       |
+| `signal`       | `signal`       | saturated yellow | Archivo                       | `blocks`    | One idea, big room, a talk with a thesis    |
+| `phosphor`     | `phosphor`     | amber terminal   | dot-matrix display, mono body | `raster`    | Command lines, incidents, retro computing   |
+| `conservatory` | `conservatory` | deep green       | inked serif display, humanist | `arches`    | Stories, research, anything quieter         |
+| `riso`         | `riso`         | cool paper       | Unbounded, Familjen Grotesk   | `overprint` | Community talks, zines, workshops           |
+| `noir`         | `noir`         | black            | tall condensed capitals       | `aperture`  | Title cards, keynotes, suspense             |
+
+`themes` maps every name to its theme, for a picker or a config value. `examples/gallery` in the repository shows each one across the layouts, and it is live at https://hyperb1iss.github.io/prezzer/gallery/.
+
+**Fonts are not bundled in the npm package.** `themeFontStylesheets[name]` lists the stylesheet URLs a theme's typefaces come from. Put them in `index.html` as `<link rel="stylesheet">` tags (`bun create prezzer my-talk --theme noir` does this for you). `prezzer build` downloads and embeds them, so the baked file needs no network. Fontshare honors only the first family per request, so each of its families needs its own `<link>`.
 
 ## Tokens
 
-`theme.colors`:
+`theme.colors` are named for the job, not the hue, so every theme fills the same slots:
 
-| Token             | Default                  | Role                                                   |
-| ----------------- | ------------------------ | ------------------------------------------------------ |
-| `electricPurple`  | `#e135ff`                | Keywords, markers, importance                          |
-| `neonCyan`        | `#80ffea`                | Functions, paths, interactions                         |
-| `coral`           | `#ff6ac1`                | Numbers, stats, constants                              |
-| `electricYellow`  | `#f1fa8c`                | Warnings, tags, attention                              |
-| `successGreen`    | `#50fa7b`                | Success states                                         |
-| `errorRed`        | `#ff6363`                | Errors, deny states                                    |
-| `deepBlack`       | `#0a0a12`                | Scrims, overlays                                       |
-| `terminalBlack`   | `#0d0d17`                | Terminal-style surfaces, notes overlay                 |
-| `gridLine`        | `#1a1a2e`                | Hairlines                                              |
-| `scanLine`        | `rgba(128,255,234,0.03)` | CRT texture                                            |
-| `background`      | `#0a0a12`                | Viewport background                                    |
-| `surface`         | `#10101c`                | Cards                                                  |
-| `surfaceElevated` | `#151524`                | Raised cards                                           |
-| `textPrimary`     | `#f0f0f5`                | Body text                                              |
-| `textMuted`       | `#9fa2bd`                | Bright enough to survive a projector from the back row |
+| Token             | `silkCircuit` | Role                                                         |
+| ----------------- | ------------- | ------------------------------------------------------------ |
+| `primary`         | `#e135ff`     | The theme's main color: markers, current state, section fill |
+| `secondary`       | `#80ffea`     | Paths, links, interaction, the focus ring                    |
+| `accent`          | `#ff6ac1`     | Numbers and stats                                            |
+| `highlight`       | `#f1fa8c`     | Tags, attention                                              |
+| `success`         | `#50fa7b`     | Success states                                               |
+| `danger`          | `#ff6363`     | Errors, deny states                                          |
+| `background`      | `#0a0a12`     | The slide's ground                                           |
+| `scrim`           | `#0a0a12`     | Laid over images and behind overlays                         |
+| `surface`         | `#12121f`     | Panels                                                       |
+| `surfaceElevated` | `#1b1b2e`     | Raised panels, chips                                         |
+| `code`            | `#0d0d17`     | Code blocks, the notes panel                                 |
+| `line`            | `#2b2b45`     | Rules and outlines                                           |
+| `textPrimary`     | `#f0f0f5`     | Body text                                                    |
+| `textMuted`       | `#9fa2bd`     | Secondary text, still readable from the back row             |
+| `onPrimary`       | `#0a0a12`     | Text set on a `primary` fill                                 |
 
-`theme.glow` holds prebuilt box-shadow strings: `cyan`, `purple`, `coral`, `green`, `yellow`. Use for `textShadow`/`boxShadow` emphasis.
+Every built-in theme holds text at 7:1 and muted text, series colors, and state colors at 4.5:1 or better on its grounds. Because contrast is symmetric, `background` is also a safe text color on a solid `primary`, `secondary`, `accent`, or `highlight` fill. Keep that property when you recolor.
 
-`theme.fonts` holds `display` (Clash Display), `body` (Satoshi), and `mono` (Geist Mono). See Fonts below for offline behavior.
+`themeSeries(theme)` returns `[primary, secondary, accent, highlight]`, the order acts, cards, and charts take their colors in.
 
-`theme.layers` is the z-index scale: `background` 0, `grid` 1, `scanlines` 2, `content` 10, `particles` 20, `navigation` 30, `overlay` 40. Slot custom layers into this scale instead of inventing z-indexes.
+`theme.glow` has a shadow string per color role (`primary`, `secondary`, `accent`, `highlight`, `success`, `danger`) for `textShadow` or `boxShadow`. `createTheme` derives them from the final colors and `style.glow`, so recoloring `primary` recolors its glow. A theme with `style.glow: 0` gets `none` for all of them, so a slide can always apply a glow and flat themes stay flat.
+
+`theme.fonts` holds `display`, `body`, `mono`, and `label` (eyebrows, tags, readouts).
+
+`theme.style`:
+
+| Key               | `silkCircuit` | Meaning                                                          |
+| ----------------- | ------------- | ---------------------------------------------------------------- |
+| `scheme`          | `"dark"`      | `"light"` or `"dark"`, sets `color-scheme` for native controls   |
+| `backdrop`        | `"orbit"`     | The figure `<Backdrop>`, `Cover`, and `Section` draw             |
+| `glow`            | `1`           | Glow strength, `0` for flat                                      |
+| `scanlines`       | `0.03`        | Opacity of the CRT texture, `0` for none                         |
+| `radius`          | `16`          | Corner radius in pixels; chips, badges, and rails cap themselves |
+| `rule`            | `2`           | Line thickness in pixels                                         |
+| `displayScale`    | `1`           | Multiplies display sizes, to even out wide and condensed faces   |
+| `displayWeight`   | `600`         | Weight of display type                                           |
+| `displayTracking` | `"-0.025em"`  | Letter spacing of display type                                   |
+| `displayCase`     | `"none"`      | `"uppercase"` or `"lowercase"` to set headlines in one case      |
+| `labelTracking`   | `"0.02em"`    | Letter spacing of labels                                         |
+| `labelCase`       | `"none"`      | Case of labels                                                   |
+
+`theme.layers` is the z-index scale: `background` 0, `grid` 1, `scanlines` 2, `content` 10, `particles` 20, `navigation` 30, `overlay` 40. Slot custom layers into it instead of inventing z-indexes.
+
+## A different theme on one slide
+
+`SlideDef.theme` restyles the slide, the chrome around it, and its previews while it is on screen. Use it for one hard cut, such as a `signal` statement in the middle of a dark deck, not for variety on every slide.
+
+```tsx
+{ id: "S7", title: "the turn", theme: signal, component: Turn }
+```
 
 ## Reading the theme
 
-In components: `useDeckTheme()` returns the active theme. Never import `silkCircuit` directly inside themed components, or overrides silently stop applying.
+In components, `useDeckTheme()` returns the active theme, per-slide override included. Never import `silkCircuit` or another preset inside a themed component, or overrides silently stop applying.
 
-In CSS: the shell flattens every token onto the viewport as custom properties via `themeToCssVars`. Naming is camelCase → kebab-case under a section prefix:
+In CSS, every token is a custom property under a section prefix, camelCase turned to kebab-case:
 
 ```css
-color: var(--prezzer-color-electric-purple);
-box-shadow: var(--prezzer-glow-cyan);
+color: var(--prezzer-color-primary);
+box-shadow: var(--prezzer-glow-secondary);
 font-family: var(--prezzer-font-display);
+font-size: calc(96px * var(--prezzer-style-display-scale));
+border-radius: var(--prezzer-style-radius);
 z-index: var(--prezzer-layer-overlay);
 ```
 
-JS and CSS therefore share one source of truth; pick whichever is closer to the code you're writing.
+The starter maps these onto Tailwind, so `text-primary`, `bg-surface`, and `font-display` follow the theme.
 
-For translucent variants of a theme color, use `withAlpha(color, 0.4)` (exported from `prezzer` and `prezzer/theme`). It compiles to `color-mix(in srgb, …)` and works for any CSS color a theme can carry. Never append hex-alpha suffixes like `` `${color}66` ``: they silently produce invalid colors the moment a theme override uses `rgb()`, `oklch()`, or a named color. The built-in chrome uses `withAlpha` everywhere for exactly this reason.
+For a translucent variant use `withAlpha(color, 0.4)`, which works for any CSS color. Never append hex alpha like `` `${color}66` ``: it breaks the moment a theme uses `rgb()` or `oklch()`.
 
-## Fonts
+## Fonts of your own
 
-The starter loads Clash Display, Satoshi, and Geist Mono from font CDNs. Those `<link>` tags stay external in the built file, so a deck presented fully offline falls back to system type. That is acceptable for most talks and wrong for airplane mode.
+Add the font's stylesheet link to `index.html` and name the family in `createTheme`:
 
-For typography that survives with zero network: download the `woff2` files into `public/fonts/`, declare `@font-face` in `src/index.css`, and remove the CDN links.
-
-```css
-@font-face {
-  font-family: "Clash Display";
-  src: url(/fonts/ClashDisplay-Semibold.woff2) format("woff2");
-  font-weight: 600;
-}
+```tsx
+const theme = createTheme({
+  fonts: { display: '"Bricolage Grotesque", sans-serif' },
+});
 ```
 
-`prezzer build` inlines every referenced `public/` asset as a data URI, fonts included. Rooted font URLs resolve in the bake and under `prezzer dev`; serving the entry directly with `bun index.html` swallows them. See [verification.md](verification.md).
+`prezzer build` embeds fonts from linked stylesheets. For files you already have, put the `woff2` in `public/fonts/` and declare it in `src/index.css`; rooted `url(/fonts/x.woff2)` references are inlined too.
+
+## Coming from 0.3
+
+0.4 renames the tokens from hues to roles. The CSS variables follow the same table.
+
+| 0.3                          | 0.4                                          |
+| ---------------------------- | -------------------------------------------- |
+| `electricPurple`             | `primary`                                    |
+| `neonCyan`                   | `secondary`                                  |
+| `coral`                      | `accent`                                     |
+| `electricYellow`             | `highlight`                                  |
+| `successGreen`, `errorRed`   | `success`, `danger`                          |
+| `deepBlack`, `terminalBlack` | `scrim`, `code`                              |
+| `gridLine`                   | `line`                                       |
+| `scanLine`                   | removed; set `style.scanlines` to an opacity |
+| glow `purple`, `cyan`        | glow `primary`, `secondary`                  |
+| glow `coral`, `yellow`       | glow `accent`, `highlight`                   |
+| glow `green`                 | glow `success`                               |
+| `glowPulse`                  | `glowPulse(color)`, now a factory            |

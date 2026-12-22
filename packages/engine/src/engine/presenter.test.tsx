@@ -5,8 +5,8 @@ import type { SlideDef } from '../types'
 import type { DeckWidgetHandle } from '../widgets/registry'
 import { useWidgetRegistration } from '../widgets/registry'
 import { Deck } from './Deck'
-import type { PresenterMessage } from './presenterBridge'
 import { PresenterView } from './PresenterView'
+import type { PresenterMessage } from './presenterBridge'
 
 interface FakeWindow {
   closed: boolean
@@ -75,6 +75,7 @@ describe('PresenterView', () => {
           prezzer: 'state',
           nav: { slideIndex: 1, beat: 0, direction: 1 },
           denyMode: false,
+          blackout: false,
         } satisfies PresenterMessage,
         source: audience as never,
       })
@@ -97,6 +98,7 @@ describe('PresenterView', () => {
           prezzer: 'state',
           nav: { slideIndex: 1, beat: 0, direction: 1 },
           denyMode: false,
+          blackout: false,
         } satisfies PresenterMessage,
         source: impostor as never,
       })
@@ -105,13 +107,26 @@ describe('PresenterView', () => {
     expect(screen.getByText('○ waiting for the deck window')).toBeTruthy()
   })
 
-  test('shows current notes and the upcoming slide title', () => {
+  test('shows current notes and what the next advance brings', async () => {
     const audience = fakeWindow()
     setOpener(audience)
     render(<PresenterView slides={slides} />)
 
     expect(screen.getByText('say hello')).toBeTruthy()
-    expect(screen.getByText('closing')).toBeTruthy()
+    expect(screen.getByText('next: another beat')).toBeTruthy()
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          prezzer: 'state',
+          nav: { slideIndex: 0, beat: 1, direction: 1 },
+          denyMode: false,
+          blackout: false,
+        } satisfies PresenterMessage,
+        source: audience as never,
+      })
+    )
+    await waitFor(() => expect(screen.getByText('next: closing')).toBeTruthy())
   })
 })
 

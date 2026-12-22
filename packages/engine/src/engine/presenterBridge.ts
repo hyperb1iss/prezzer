@@ -16,12 +16,12 @@ export interface PresenterNavState {
 
 export type PresenterCommand =
   | { prezzer: 'command'; action: 'next' | 'prev' | 'nextSlide' | 'prevSlide' }
-  | { prezzer: 'command'; action: 'toggleDeny' | 'fireAutoplay' }
+  | { prezzer: 'command'; action: 'toggleDeny' | 'fireAutoplay' | 'toggleBlackout' }
   | { prezzer: 'command'; action: 'goToSlide'; index: number }
 
 export type PresenterMessage =
   | { prezzer: 'hello' }
-  | { prezzer: 'state'; nav: PresenterNavState; denyMode: boolean }
+  | { prezzer: 'state'; nav: PresenterNavState; denyMode: boolean; blackout: boolean }
   | PresenterCommand
 
 export function isPresenterMessage(data: unknown): data is PresenterMessage {
@@ -47,6 +47,7 @@ const commandActions = new Set([
   'prevSlide',
   'toggleDeny',
   'fireAutoplay',
+  'toggleBlackout',
   'goToSlide',
 ])
 
@@ -77,12 +78,13 @@ export function usePresenterAudience({ advance }: PresenterAudienceOptions): {
   })
 
   const postState = useCallback((target: Window) => {
-    const { slideIndex, beat, direction, denyMode } = latestDeck.current
+    const { slideIndex, beat, direction, denyMode, blackout } = latestDeck.current
     target.postMessage(
       {
         prezzer: 'state',
         nav: { slideIndex, beat, direction },
         denyMode,
+        blackout,
       } satisfies PresenterMessage,
       '*'
     )
@@ -92,7 +94,7 @@ export function usePresenterAudience({ advance }: PresenterAudienceOptions): {
   useEffect(() => {
     const target = presenterRef.current
     if (target && !target.closed) postState(target)
-  }, [deck.slideIndex, deck.beat, deck.denyMode, postState])
+  }, [deck.slideIndex, deck.beat, deck.denyMode, deck.blackout, postState])
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {

@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useImperativeHandle, useRef, useState } from 'react'
+import { themes } from '../theme/index'
 import type { SlideDef } from '../types'
+import type { DeckWidgetHandle } from '../widgets/registry'
+import { useWidgetRegistration } from '../widgets/registry'
 import { Beat } from './Beat'
 import { Deck } from './Deck'
 import { useDenyMode } from './DeckContext'
-import type { DeckWidgetHandle } from '../widgets/registry'
-import { useWidgetRegistration } from '../widgets/registry'
 
 afterEach(() => {
   cleanup()
@@ -341,5 +342,111 @@ describe('Deck', () => {
     rerender(<Deck slides={slides.slice(0, 1)} showProgressRail={false} />)
     await waitFor(() => expect(window.location.hash).toBe('#1'))
     expect(screen.getByRole('region', { name: 'first' })).toBeTruthy()
+  })
+
+  test('b covers the screen, and the next step only uncovers it', async () => {
+    const { container } = render(
+      <Deck
+        slides={[
+          { id: 'S1', title: 'one', component: ImperativeWidget },
+          { id: 'S2', title: 'two', component: () => null },
+        ]}
+      />
+    )
+    const covered = () => container.querySelector('.prezzer-blackout') !== null
+
+    fireEvent.keyDown(window, { key: 'b' })
+    expect(covered()).toBe(true)
+    expect(screen.getByText('Screen covered')).toBeTruthy()
+
+    fireEvent.keyDown(window, { key: ' ' })
+    await waitFor(() => expect(covered()).toBe(false))
+    expect(screen.getByText('widget idle')).toBeTruthy()
+    expect(window.location.hash).toBe('#1')
+
+    fireEvent.keyDown(window, { key: ' ' })
+    expect(screen.getByText('widget started')).toBeTruthy()
+
+    fireEvent.keyDown(window, { key: '.' })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(covered()).toBe(false))
+  })
+
+  test('a slide theme restyles the deck while it is on screen', async () => {
+    const { container } = render(
+      <Deck
+        theme={themes.noir}
+        slides={[
+          { id: 'S1', title: 'one', component: () => null },
+          { id: 'S2', title: 'two', theme: themes.signal, component: () => null },
+        ]}
+      />
+    )
+    const ground = () =>
+      container
+        .querySelector<HTMLElement>('.slide-viewport')
+        ?.style.getPropertyValue('--prezzer-color-background')
+    expect(ground()).toBe(themes.noir.colors.background)
+    fireEvent.keyDown(window, { key: ' ' })
+    await waitFor(() => expect(ground()).toBe(themes.signal.colors.background))
+  })
+
+  test('a slide that throws costs one slide, not the deck', async () => {
+    const reported: unknown[] = []
+    const report = spyOn(globalThis, 'reportError').mockImplementation((error) => {
+      reported.push(error)
+    })
+    const log = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      render(
+        <Deck
+          slides={[
+            {
+              id: 'S1',
+              title: 'broken',
+              component: () => {
+                throw new Error('no such chart')
+              },
+            },
+            { id: 'S2', title: 'fine', component: () => <p>still here</p> },
+          ]}
+        />
+      )
+      expect(screen.getByText('no such chart')).toBeTruthy()
+      expect(reported).toHaveLength(1)
+      fireEvent.keyDown(window, { key: ' ' })
+      expect(await screen.findByText('still here')).toBeTruthy()
+    } finally {
+      report.mockRestore()
+      log.mockRestore()
+    }
+  })
+
+  test('the rail and grid keep slides whose act was never declared', () => {
+    const { container } = render(
+      <Deck
+        acts={[{ number: 1, title: 'opening' }]}
+        slides={[1, 2, 3].map((act) => ({
+          id: `S${act}`,
+          title: `slide ${act}`,
+          act,
+          component: () => null,
+        }))}
+      />
+    )
+    expect(container.querySelectorAll('.prezzer-progress-step')).toHaveLength(3)
+    fireEvent.keyDown(window, { key: 'g' })
+    expect(screen.getByText('act 3')).toBeTruthy()
+    expect(container.querySelectorAll('.prezzer-grid-card')).toHaveLength(3)
+  })
+
+  test('repeated speaker notes all show', () => {
+    render(
+      <Deck
+        slides={[{ id: 'S1', title: 'one', notes: ['pause', 'pause'], component: () => null }]}
+      />
+    )
+    fireEvent.keyDown(window, { key: 'n' })
+    expect(screen.getAllByText('pause')).toHaveLength(2)
   })
 })

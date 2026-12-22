@@ -11,9 +11,9 @@ function Title() {
       <Starfield count={48} />
       <h1
         className="font-display text-9xl font-bold tracking-tight"
-        style={{ color: theme.colors.textPrimary, textShadow: theme.glow.purple }}
+        style={{ color: theme.colors.textPrimary, textShadow: theme.glow.primary }}
       >
-        hello, <span style={{ color: theme.colors.electricPurple }}>prezzer</span>
+        hello, <span style={{ color: theme.colors.primary }}>prezzer</span>
       </h1>
       <p className="mt-6 font-mono text-2xl" style={{ color: theme.colors.textMuted }}>
         space to advance · n notes · g grid · d deny · f fullscreen
@@ -31,7 +31,7 @@ function Beats() {
         <p>a slide is a little state machine.</p>
         <Beat at={1}>
           <p>
-            each <span style={{ color: theme.colors.neonCyan }}>space press</span> advances one
+            each <span style={{ color: theme.colors.secondary }}>space press</span> advances one
             beat…
           </p>
         </Beat>
@@ -80,8 +80,8 @@ function CountUp() {
       <div
         className="font-display text-[200px] font-bold leading-none"
         style={{
-          color: value >= 100 ? theme.colors.successGreen : theme.colors.coral,
-          textShadow: value >= 100 ? theme.glow.green : theme.glow.coral,
+          color: value >= 100 ? theme.colors.success : theme.colors.accent,
+          textShadow: value >= 100 ? theme.glow.success : theme.glow.accent,
         }}
       >
         {value}
@@ -116,8 +116,8 @@ function Deny() {
       <SlideHeader act={2} title="the deny variant" tag="press d" />
       <motion.div
         animate={{
-          color: denied ? theme.colors.errorRed : theme.colors.successGreen,
-          textShadow: denied ? theme.glow.coral : theme.glow.green,
+          color: denied ? theme.colors.danger : theme.colors.success,
+          textShadow: denied ? theme.glow.accent : theme.glow.success,
         }}
         className="font-display text-8xl font-bold"
       >

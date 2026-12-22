@@ -32,8 +32,8 @@
       "default": "./dist/widgets/registry.js"
     },
     "./theme": {
-      "types": "./dist/theme/tokens.d.ts",
-      "default": "./dist/theme/tokens.js"
+      "types": "./dist/theme/index.d.ts",
+      "default": "./dist/theme/index.js"
     },
     "./motion": {
       "types": "./dist/motion/animations.d.ts",

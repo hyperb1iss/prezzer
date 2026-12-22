@@ -51,7 +51,16 @@ const backdropNames: Record<BackdropKind, true> = {
 }
 
 const beatMarkerLine = /^<!--\s*beat\s*-->\s*$/
-const referenceLine = /^ {0,3}\[[^\]]+\]:\s*\S/
+
+/**
+ * Whether `line` defines a link target, which renders as nothing. The parser
+ * decides, because plenty of prose has the same shape: "[Q1]: up by 20%", or
+ * a definition glued to the end of a paragraph.
+ */
+function definesLink(line: string, previous: string): boolean {
+  if (!/^ {0,3}\[[^\]]+\]:\s*\S/.test(line)) return false
+  return Bun.markdown.html(`${previous}\n${line}`) === Bun.markdown.html(previous)
+}
 
 /**
  * Follows code fences down a file; `inside(line)` is true for every line of
@@ -182,7 +191,7 @@ function splitBeats(body: string): string[] {
       current = []
       continue
     }
-    if (!fenced && referenceLine.test(line)) references.push(line)
+    if (!fenced && definesLink(line, current.at(-1) ?? '')) references.push(line)
     current.push(line)
   }
   chunks.push(current.join('\n'))
@@ -190,7 +199,11 @@ function splitBeats(body: string): string[] {
   return chunks
     .map((chunk) => chunk.trim())
     .filter((chunk) => chunk !== '')
-    .map((chunk) => (references.length > 0 ? `${chunk}\n\n${references.join('\n')}` : chunk))
+    .map((chunk) => {
+      const own = new Set(chunk.split('\n'))
+      const missing = references.filter((line) => !own.has(line))
+      return missing.length > 0 ? `${chunk}\n\n${missing.join('\n')}` : chunk
+    })
 }
 
 /** Quotes around a value are YAML syntax, not part of it. */
@@ -231,7 +244,10 @@ const decodeEntities = (html: string) =>
 function highlightCode(html: string): string {
   return html.replace(
     /<pre><code(?: class="language-([^"]*)")?>([\s\S]*?)<\/code><\/pre>/g,
-    (_, language: string | undefined, code: string) => {
+    (block, language: string | undefined, code: string) => {
+      // A fence escapes everything, so tags or other entities mean the author
+      // wrote this block as HTML and marked it up on purpose.
+      if (/<|&(?!(?:amp|lt|gt|quot|#39);)/.test(code)) return block
       const lines = highlight(decodeEntities(code), language).map((tokens) => {
         const spans = tokens.map(
           ({ kind, text }) => `<span data-token="${kind}">${Bun.escapeHTML(text)}</span>`

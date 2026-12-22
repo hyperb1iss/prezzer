@@ -153,6 +153,23 @@ describe('parseMarkdownDeck', () => {
     expect(slide?.chunks[0]).toContain('<a href="https://example.com">the docs</a>')
   })
 
+  test('shows a bracketed line that only looks like a link definition once', () => {
+    const [slide] = parseMarkdownDeck(
+      '# results\n\n[Q1]: revenue grew by 20%\n\nsee\n[docs]: /later\n\n<!-- beat -->\n\nsecond'
+    )
+    const html = slide?.chunks.join('') ?? ''
+    expect(html.match(/revenue grew/g)).toHaveLength(1)
+    expect(html.match(/later/g)).toHaveLength(1)
+  })
+
+  test('leaves hand-written code markup as the author wrote it', () => {
+    const html = (source: string) => parseMarkdownDeck(source)[0]?.chunks[0]
+    const marked = '<pre><code>const <b>answer</b> = 42</code></pre>'
+    expect(html(marked)).toContain(marked)
+    const entity = '<pre><code>a&nbsp;b</code></pre>'
+    expect(html(entity)).toContain(entity)
+  })
+
   test('colors fenced code at build time without changing a character', () => {
     const code = 'const a = "<b> & \'c\'" // d\n\nadd(a)'
     const [slide] = parseMarkdownDeck(`# code\n\n\`\`\`ts\n${code}\n\`\`\`\n`)

@@ -78,12 +78,12 @@ function changedShare(a: Uint8Array, b: Uint8Array, threshold: number): number {
 }
 
 /** Bakes a deck that uses the engine and nothing else, and returns the built file. */
-async function bakeDeck(project: string, slides: string): Promise<string> {
+async function bakeDeck(project: string, slides: string, css = ''): Promise<string> {
   const from = (name: string) => JSON.stringify(Bun.resolveSync(name, engineRoot))
   const built = (name: string) => JSON.stringify(join(engineRoot, 'dist', name))
   await Bun.write(
     join(project, 'index.html'),
-    '<!doctype html><div id="root"></div><script type="module" src="./main.ts"></script>'
+    `<!doctype html><style>${css}</style><div id="root"></div><script type="module" src="./main.ts"></script>`
   )
   await Bun.write(
     join(project, 'main.ts'),
@@ -287,24 +287,35 @@ describe.skipIf(!ready)('prezzer render', () => {
     expect(existsSync(out)).toBe(false)
   }, 60_000)
 
-  test('prints one page per slide without a CSS reset in the deck', async () => {
-    const file = await bakeDeck(
-      join(scratch, 'printed'),
-      `{ id: 'S1', title: 'one', component: () => 'one' },
+  test.each([
+    ['no reset at all', ''],
+    [
+      'a full-screen reset',
+      'html, body { height: 100%; overflow: hidden } #root { position: fixed; inset: 0; overflow: hidden }',
+    ],
+  ])(
+    'prints one page per slide in a deck with %s',
+    async (name, css) => {
+      const file = await bakeDeck(
+        join(scratch, `printed-${name.length}`),
+        `{ id: 'S1', title: 'one', component: () => 'one' },
        { id: 'S2', title: 'two', component: () => 'two' },
-       { id: 'S3', title: 'three', component: () => 'three' }`
-    )
-    const browser = await launchBrowser()
-    try {
-      const page = await browser.newPage()
-      await page.goto(`${pathToFileURL(file).href}?print`)
-      await page.waitForSelector('.prezzer-print-page')
-      const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true })
-      expect(pdf.toString('latin1').match(/\/Type \/Page\b(?!s)/g)).toHaveLength(3)
-    } finally {
-      await browser.close()
-    }
-  }, 60_000)
+       { id: 'S3', title: 'three', component: () => 'three' }`,
+        css
+      )
+      const browser = await launchBrowser()
+      try {
+        const page = await browser.newPage()
+        await page.goto(`${pathToFileURL(file).href}?print`)
+        await page.waitForSelector('.prezzer-print-page')
+        const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true })
+        expect(pdf.toString('latin1').match(/\/Type \/Page\b(?!s)/g)).toHaveLength(3)
+      } finally {
+        await browser.close()
+      }
+    },
+    60_000
+  )
 
   test('refuses an output no encode could be written to, before filming', async () => {
     const timeline = resolveTimeline({ fps: 15, scale: 0.5, hold: 1, slides: '1' })

@@ -382,6 +382,15 @@
   print-color-adjust: exact;
 }
 
+/* Decks often pin the page to one screen (height 100%, overflow hidden),
+   which would clip printing to the first slide. */
+:has(.prezzer-print) {
+  position: static !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
 .prezzer-print-hint {
   margin: 0 0 24px;
   color: var(--prezzer-color-text-muted);

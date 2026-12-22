@@ -171,7 +171,8 @@ prezzer build
 
 ```
 prezzer baking index.html
-✓ dist/index.html · 361.0 KB · 235ms · one file, works offline
+baked in 11 remote files (214.9 KB) from api.fontshare.com, fonts.googleapis.com, fonts.gstatic.com, cdn.fontshare.com
+✓ dist/index.html · 747.7 KB · 309ms · one file, works offline
 ```
 
 The build compiles the deck with Bun's browser bundler and embeds every referenced `public/` asset, linked web fonts included. The file needs no server, and it looks the same when the network disappears. Pass `--keep-remote` to leave linked stylesheets on their CDNs.

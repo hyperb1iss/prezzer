@@ -188,7 +188,7 @@
   max-height: 42vh;
   padding: 24px 36px 28px;
   overflow-y: auto;
-  background: color-mix(in srgb, var(--prezzer-color-code) 96%, transparent);
+  background: var(--prezzer-color-code);
   border-top: max(2px, var(--prezzer-style-rule)) solid var(--prezzer-color-primary);
 }
 

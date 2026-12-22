@@ -9,11 +9,14 @@ Create a complete [Prezzer](https://github.com/hyperb1iss/prezzer) deck:
 
 ```bash
 bun create prezzer my-talk
+bun create prezzer my-talk --theme noir
 ```
 
 The command writes the starter, installs dependencies with Bun, and initializes Git when the target is not already inside a repository.
 
 ```text
+--theme <name>  start from a theme: silk-circuit, silk-dawn, blueprint, signal,
+                phosphor, conservatory, riso, noir
 --force         write into a non-empty target; template files overwrite name collisions
 --no-install    skip bun install
 --no-git        skip git init

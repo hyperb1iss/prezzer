@@ -16,6 +16,7 @@
   "files": [
     "bin",
     "src/index.ts",
+    "src/themes.ts",
     "template",
     "README.md",
     "LICENSE"

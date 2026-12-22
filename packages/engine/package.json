@@ -27,13 +27,17 @@
       "types": "./dist/chrome/index.d.ts",
       "default": "./dist/chrome/index.js"
     },
+    "./layouts": {
+      "types": "./dist/layouts/index.d.ts",
+      "default": "./dist/layouts/index.js"
+    },
     "./widgets": {
       "types": "./dist/widgets/registry.d.ts",
       "default": "./dist/widgets/registry.js"
     },
     "./theme": {
-      "types": "./dist/theme/tokens.d.ts",
-      "default": "./dist/theme/tokens.js"
+      "types": "./dist/theme/index.d.ts",
+      "default": "./dist/theme/index.js"
     },
     "./motion": {
       "types": "./dist/motion/animations.d.ts",
@@ -49,9 +53,12 @@
   },
   "files": [
     "dist",
+    "bake",
+    "!bake/*.test.ts",
     "bin",
     "bun-plugin.ts",
     "markdown-loader.ts",
+    "src/code/highlight.ts",
     "render",
     "!render/*.test.ts",
     "README.md",

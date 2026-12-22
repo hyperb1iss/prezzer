@@ -107,9 +107,9 @@ function CodeChunk({ lit, children }: { lit: boolean; children: ReactNode }) {
 function SlidesAreComponents() {
   const theme = useDeckTheme()
   const beat = useBeat()
-  const kw = { color: theme.colors.electricPurple }
-  const tag = { color: theme.colors.neonCyan }
-  const val = { color: theme.colors.coral }
+  const kw = { color: theme.colors.primary }
+  const tag = { color: theme.colors.secondary }
+  const val = { color: theme.colors.accent }
   const body = { color: theme.colors.textPrimary }
   const allLit = beat === 0
   return (
@@ -285,7 +285,7 @@ function BakeReplay() {
   const tones = {
     muted: { color: theme.colors.textMuted },
     body: { color: theme.colors.textPrimary },
-    green: { color: theme.colors.successGreen, textShadow: theme.glow.green },
+    green: { color: theme.colors.success, textShadow: theme.glow.success },
   }
   return (
     <div className="demo-bake" data-running={running}>
@@ -369,8 +369,8 @@ function Deny() {
           </p>
           <motion.div
             animate={{
-              color: denied ? theme.colors.errorRed : theme.colors.successGreen,
-              textShadow: denied ? theme.glow.coral : theme.glow.green,
+              color: denied ? theme.colors.danger : theme.colors.success,
+              textShadow: denied ? theme.glow.accent : theme.glow.success,
             }}
             className="demo-access-status"
             role="status"

@@ -272,20 +272,17 @@ export const counterVariants: Variants = {
 }
 
 /**
- * Glow pulse for emphasis
+ * Breathing glow for emphasis, in any color
  */
-export const glowPulse: Variants = {
-  idle: {
-    boxShadow: '0 0 20px rgba(128, 255, 234, 0.2)',
-  },
-  pulse: {
-    boxShadow: [
-      '0 0 20px rgba(128, 255, 234, 0.2)',
-      '0 0 40px rgba(128, 255, 234, 0.4)',
-      '0 0 20px rgba(128, 255, 234, 0.2)',
-    ],
-    transition: { duration: 2, repeat: Number.POSITIVE_INFINITY },
-  },
+export const glowPulse = (color: string): Variants => {
+  const rest = `0 0 20px ${withAlpha(color, 0.2)}`
+  return {
+    idle: { boxShadow: rest },
+    pulse: {
+      boxShadow: [rest, `0 0 40px ${withAlpha(color, 0.4)}`, rest],
+      transition: { duration: 2, repeat: Number.POSITIVE_INFINITY },
+    },
+  }
 }
 
 /**

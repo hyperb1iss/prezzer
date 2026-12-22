@@ -1,7 +1,7 @@
 import { constants } from 'node:fs'
-import { access, readdir } from 'node:fs/promises'
+import { access, readdir, stat } from 'node:fs/promises'
 import { availableParallelism } from 'node:os'
-import { dirname } from 'node:path'
+import { dirname, extname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Browser, BrowserContext, Page } from 'playwright-core'
 import {
@@ -14,6 +14,7 @@ import {
 } from './encoder'
 import { type Film, prepareFilm, startFilm } from './film'
 import {
+  assertPositions,
   clampSlideRange,
   frameStep,
   framesFor,
@@ -31,6 +32,9 @@ const widgetLimitSeconds = 30
 const widgetProbeSeconds = 0.5
 /** A position claiming more advances than this is treated as stuck. */
 const widgetsPerPosition = 32
+
+/** Containers ffmpeg can write H.264 into, chosen by the output's extension. */
+const videoExtensions = new Set(['.mp4', '.m4v', '.mov', '.mkv'])
 
 export class RenderError extends Error {
   override name = 'RenderError'
@@ -220,6 +224,14 @@ async function press(page: Page): Promise<string> {
   return readHash(page)
 }
 
+/** The deck shows an error card for a slide that threw, which nobody means to film. */
+async function assertRendered(page: Page, slide: number) {
+  const reason = await page.evaluate(
+    () => document.querySelector('.prezzer-slide-crash code')?.textContent
+  )
+  if (reason !== undefined) throw new RenderError(`slide ${slide} could not render: ${reason}`)
+}
+
 /**
  * Runs the deck once without capturing to decide every advance: beat
  * holds from the timeline, and push widgets filmed until they go quiet.
@@ -236,6 +248,7 @@ export async function planRender(
     signal?: AbortSignal | undefined
   } = {}
 ): Promise<RenderPlan> {
+  assertPositions(timeline, shape.beats)
   const { first, last } = clampSlideRange(timeline.slides, shape.beats.length)
   const { fps } = timeline
   const { context, film } = await openFilm(browser, `${url}#${first}`, shape, {
@@ -270,6 +283,7 @@ export async function planRender(
     await shoot(Math.max(1, framesFor(holdFor(timeline, position.slide, position.beat), fps)))
 
     for (;;) {
+      await assertRendered(film.page, position.slide)
       const atDeckEnd = position.slide === deckEnd.slide && position.beat === deckEnd.beat
       const baseline = recent(framesFor(widgetProbeSeconds, fps))
       const hash = await press(film.page)
@@ -295,7 +309,8 @@ export async function planRender(
         )
       }
       const explicit = widgetHoldFor(timeline, position.slide, position.beat)
-      if (atDeckEnd && explicit === undefined) {
+      // An explicit duration vouches for the first claim there and no more.
+      if (atDeckEnd && (explicit === undefined || claimed > 1)) {
         const probe = await shoot(framesFor(widgetProbeSeconds, fps))
         if (probe.mutations === 0 || baseline > 0) {
           frames = startedAt
@@ -419,6 +434,13 @@ async function checkOutput(options: RenderOptions) {
     return options.frames
   }
   if (!options.out) throw new RenderError('set out (an MP4 path) or frames (a directory)')
+  if (!videoExtensions.has(extname(options.out).toLowerCase())) {
+    throw new RenderError(
+      `${options.out} needs a video extension that holds H.264: ${[...videoExtensions].join(', ')}`
+    )
+  }
+  const existing = await stat(options.out).catch(() => null)
+  if (existing?.isDirectory()) throw new RenderError(`${options.out} is a directory`)
   const parent = dirname(options.out)
   await access(parent, constants.W_OK).catch(() => {
     throw new RenderError(`cannot write to ${parent}: it must exist and be writable`)

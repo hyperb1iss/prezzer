@@ -1,15 +1,49 @@
-import { motion } from 'motion/react'
+import { motion, useInView } from 'motion/react'
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from 'react'
 import { useDeck } from '../engine/DeckContext'
-import { withAlpha } from '../theme/tokens'
+import { SlideFrame } from '../engine/SlideFrame'
+import { useElementWidth } from '../hooks/useElementWidth'
+import { tint } from './tint'
 
 interface GridOverviewProps {
   onClose: () => void
+  /** Render each slide live in its card; false lists titles only */
+  previews?: boolean | undefined
 }
 
-/** `g` overlay for a bird's-eye view of the deck. */
-export function GridOverview({ onClose }: GridOverviewProps) {
-  const { slideIndex, goToSlide, slides, acts, theme } = useDeck()
+/**
+ * The slide itself, small. It mounts when its card scrolls near the screen,
+ * so opening the grid on a long deck costs only the cards in view.
+ */
+function GridPreview({ index }: { index: number }) {
+  const { slides, acts, deckTheme, canvas } = useDeck()
+  const [ref, width] = useElementWidth<HTMLDivElement>()
+  const near = useInView(ref, { once: true, margin: '400px' })
+  return (
+    <div
+      ref={ref}
+      className="prezzer-grid-preview"
+      aria-hidden="true"
+      inert
+      style={{ aspectRatio: `${canvas.width} / ${canvas.height}` }}
+    >
+      {near && (
+        <SlideFrame
+          slides={slides}
+          acts={acts}
+          theme={deckTheme}
+          canvas={canvas}
+          index={index}
+          width={width}
+        />
+      )}
+    </div>
+  )
+}
+
+/** `g` overlay: every slide in the deck, as it looks fully revealed. */
+export function GridOverview({ onClose, previews = true }: GridOverviewProps) {
+  const { slideIndex, goToSlide, slides, acts } = useDeck()
   const dialogRef = useRef<HTMLDivElement>(null)
   const cardRefs = useRef<(HTMLButtonElement | null)[]>([])
   const [typeahead, setTypeahead] = useState('')
@@ -31,21 +65,16 @@ export function GridOverview({ onClose }: GridOverviewProps) {
   }
 
   // The grid is auto-fit CSS; the row length only exists in layout, so
-  // count how many cards share the first card's top edge.
+  // count how many cards share the first card's top edge. The refs hold
+  // caption buttons, whose own offset is relative to their card.
   const columnCount = () => {
-    const cards = cardRefs.current.filter((card): card is HTMLButtonElement => card !== null)
-    const first = cards[0]
-    if (!first) return 1
-    let count = 0
-    for (const card of cards) {
-      if (card.offsetTop !== first.offsetTop) break
-      count += 1
-    }
-    return Math.max(1, count)
+    const tops = cardRefs.current.flatMap((button) => button?.parentElement?.offsetTop ?? [])
+    const nextRow = tops.findIndex((top) => top !== tops[0])
+    return Math.max(1, nextRow === -1 ? tops.length : nextRow)
   }
 
   const focusedIndex = () => {
-    const active = cardRefs.current.findIndex((card) => card === document.activeElement)
+    const active = cardRefs.current.indexOf(document.activeElement as HTMLButtonElement | null)
     return active === -1 ? slideIndex : active
   }
 
@@ -110,8 +139,7 @@ export function GridOverview({ onClose }: GridOverviewProps) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="prezzer-grid-overview"
-      style={{ backgroundColor: withAlpha(theme.colors.deepBlack, 0.92) }}
+      className="prezzer-overlay prezzer-grid-overview"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
@@ -122,72 +150,46 @@ export function GridOverview({ onClose }: GridOverviewProps) {
           Slide overview
         </h2>
         <div className="prezzer-grid-legend">
-          {acts.map((act) => (
-            <span
-              key={act.number}
-              className="prezzer-grid-legend-item"
-              style={{ color: act.color }}
-            >
-              {act.number} · {act.title}
-            </span>
-          ))}
-          <span className="prezzer-grid-hint" style={{ color: theme.colors.textMuted }}>
-            {typeahead ? (
-              <span style={{ color: theme.colors.neonCyan }}>→ slide {typeahead}</span>
-            ) : (
-              'arrows move · type a number · g or esc to close'
-            )}
+          {acts.length > 1 &&
+            acts.map((act) => (
+              <span key={act.number} className="prezzer-grid-act" style={tint(act.color)}>
+                {act.title}
+              </span>
+            ))}
+          <span className="prezzer-grid-hint">
+            {typeahead ? <b>slide {typeahead}</b> : 'arrows move, a number jumps, g or esc closes'}
           </span>
         </div>
 
         <div className="prezzer-grid-list">
           {slides.map((slide, index) => {
             const act = acts.find((candidate) => candidate.number === slide.act)
-            const color = act?.color ?? theme.colors.electricPurple
-            const isCurrent = index === slideIndex
-
             return (
-              <motion.button
+              <div
                 key={slide.id}
-                ref={(element) => {
-                  cardRefs.current[index] = element
-                }}
-                type="button"
-                aria-current={isCurrent ? 'page' : undefined}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.02, type: 'spring', stiffness: 300, damping: 26 }}
-                onClick={() => jumpTo(index)}
                 className="prezzer-grid-card"
-                style={{
-                  borderLeftColor: color,
-                  backgroundColor: isCurrent ? theme.colors.surfaceElevated : theme.colors.surface,
-                  outlineColor: isCurrent ? withAlpha(color, 0.53) : 'transparent',
-                  boxShadow: isCurrent ? `0 0 24px ${withAlpha(color, 0.2)}` : 'none',
-                }}
+                data-current={index === slideIndex}
+                style={act && tint(act.color)}
               >
-                <span className="prezzer-grid-card-meta">
-                  <span style={{ color }}>{slide.id}</span>
-                  {slide.deep && <span style={{ color: theme.colors.textMuted }}>▽</span>}
-                  {slide.beats > 1 && (
-                    <span style={{ color: theme.colors.textMuted }}>{slide.beats} beats</span>
-                  )}
-                  {slide.badge && (
-                    <span
-                      className="prezzer-grid-card-badge"
-                      style={{ color: theme.colors.textMuted }}
-                    >
-                      {slide.badge}
-                    </span>
-                  )}
-                </span>
-                <span
-                  className="prezzer-grid-card-title"
-                  style={{ color: theme.colors.textPrimary }}
+                {previews && <GridPreview index={index} />}
+                <button
+                  ref={(element) => {
+                    cardRefs.current[index] = element
+                  }}
+                  type="button"
+                  aria-current={index === slideIndex ? 'page' : undefined}
+                  onClick={() => jumpTo(index)}
+                  className="prezzer-grid-caption"
                 >
-                  {slide.title}
-                </span>
-              </motion.button>
+                  <span className="prezzer-grid-number">{index + 1}</span>
+                  <span className="prezzer-grid-title">{slide.title}</span>
+                  <span className="prezzer-grid-meta">
+                    {slide.deep && '▽ '}
+                    {slide.beats > 1 && `${slide.beats} beats`}
+                    {!previews && slide.badge && ` ${slide.badge}`}
+                  </span>
+                </button>
+              </div>
             )
           })}
         </div>

@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 import type { TransitionType } from './motion/animations'
+import type { Theme } from './theme/tokens'
 
 export interface SlideDef {
   /** Outline id, e.g. "S9", stable across reorders */
@@ -15,8 +16,10 @@ export interface SlideDef {
   notes?: string[]
   /** ▽ deep slide, first to compress when time runs short */
   deep?: boolean
-  /** Honest status stamp rendered top-right, e.g. "GA" or "IN FLIGHT" */
+  /** Status stamp rendered top-right, e.g. "GA" or "IN FLIGHT" */
   badge?: RolloutStatus | (string & {})
+  /** Theme for this slide alone; chrome follows it while the slide is up */
+  theme?: Theme
 }
 
 /** SlideDef with every optional field resolved; what the engine works with. */
@@ -30,6 +33,11 @@ export interface ResolvedSlideDef extends SlideDef {
 export interface ActDef {
   number: number
   title: string
+  /** Defaults to the next color in the theme's series */
+  color?: string | undefined
+}
+
+export interface ResolvedActDef extends ActDef {
   color: string
 }
 

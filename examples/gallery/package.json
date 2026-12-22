@@ -1,0 +1,22 @@
+{
+  "name": "gallery",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "prezzer dev",
+    "build": "prezzer build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "motion": "catalog:",
+    "prezzer": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "typescript": "catalog:"
+  }
+}

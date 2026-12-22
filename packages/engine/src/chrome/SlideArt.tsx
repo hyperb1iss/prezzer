@@ -7,15 +7,13 @@ interface SlideArtProps {
   /** CSS object-position for the cover image */
   position?: string
   opacity?: number
-  /** Dark gradient over one edge so slide text stays readable */
+  /** Gradient into the theme's scrim color over one edge, so text stays readable */
   scrim?: Scrim
   /** contain keeps the whole illustration; cover fills the canvas */
   fit?: 'cover' | 'contain'
 }
 
-// Stops derive from the theme so a themed deck never gets a half-themed
-// scrim; the literal fallback keeps SlideArt context-free outside a Deck.
-const scrimBase = 'var(--prezzer-color-deep-black, #0a0a12)'
+const scrimBase = 'var(--prezzer-color-scrim)'
 const scrimMid = (alpha: number) => `color-mix(in srgb, ${scrimBase} ${alpha}%, transparent)`
 
 const scrimGradient: Record<Scrim, string> = {
@@ -25,7 +23,7 @@ const scrimGradient: Record<Scrim, string> = {
   none: 'transparent',
 }
 
-/** Generated art layer, behind slide content. Ken-Burns drift + edge scrim for legibility. */
+/** Full-canvas image behind slide content: slow drift, plus an edge scrim for legibility. */
 export function SlideArt({
   src,
   position = 'center',

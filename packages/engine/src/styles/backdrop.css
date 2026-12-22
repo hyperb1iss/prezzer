@@ -1,0 +1,198 @@
+/* Backdrop figures. At rest each one is its finished drawing; every
+   animation below starts from or loops through that state, so stills,
+   print, and reduced motion need nothing special. */
+
+.prezzer-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: var(--prezzer-layer-background);
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.prezzer-backdrop * {
+  fill: none;
+}
+
+.prezzer-backdrop .fill-primary,
+.prezzer-backdrop .fill-primary * {
+  fill: var(--prezzer-color-primary);
+}
+
+.prezzer-backdrop .fill-secondary,
+.prezzer-backdrop .fill-secondary * {
+  fill: var(--prezzer-color-secondary);
+}
+
+.prezzer-backdrop .fill-accent,
+.prezzer-backdrop .fill-accent * {
+  fill: var(--prezzer-color-accent);
+}
+
+.prezzer-backdrop .fill-highlight {
+  fill: var(--prezzer-color-highlight);
+}
+
+.prezzer-backdrop .fill-elevated {
+  fill: var(--prezzer-color-surface-elevated);
+}
+
+.prezzer-backdrop .fill-background {
+  fill: var(--prezzer-color-background);
+}
+
+.prezzer-backdrop .ink-primary {
+  stroke: var(--prezzer-color-primary);
+}
+
+.prezzer-backdrop .ink-secondary {
+  stroke: var(--prezzer-color-secondary);
+}
+
+.prezzer-backdrop .ink-accent {
+  stroke: var(--prezzer-color-accent);
+}
+
+.prezzer-backdrop .ink-line {
+  stroke: var(--prezzer-color-line);
+}
+
+.prezzer-backdrop .ink-muted {
+  stroke: var(--prezzer-color-text-muted);
+}
+
+.prezzer-backdrop .ink-background {
+  stroke: var(--prezzer-color-background);
+}
+
+.prezzer-backdrop .multiply > * {
+  mix-blend-mode: multiply;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* A negative loop runs the other way. */
+  .prezzer-backdrop .spin {
+    animation: prezzer-spin max(var(--loop), var(--loop) * -1) linear infinite;
+  }
+
+  .prezzer-backdrop .spin[style*="--loop: -"],
+  .prezzer-backdrop .spin[style*="--loop:-"] {
+    animation-direction: reverse;
+  }
+
+  .prezzer-backdrop .open {
+    animation: prezzer-open 900ms cubic-bezier(0.2, 0.9, 0.2, 1) backwards;
+    animation-delay: calc(var(--order) * 28ms);
+  }
+
+  .prezzer-backdrop .draw > * {
+    stroke-dasharray: 1;
+    animation: prezzer-draw 1100ms cubic-bezier(0.6, 0, 0.2, 1) backwards;
+    animation-delay: calc(var(--order, 0) * 260ms);
+  }
+
+  .prezzer-backdrop .turn {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: prezzer-turn 10s cubic-bezier(0.7, 0, 0.2, 1) infinite;
+    animation-delay: calc(var(--order) * -2.7s);
+  }
+
+  .prezzer-backdrop .scan {
+    animation: prezzer-scan var(--loop) linear infinite;
+  }
+
+  .prezzer-backdrop .rib {
+    animation: prezzer-rib 900ms cubic-bezier(0.2, 0.9, 0.2, 1) backwards;
+    animation-delay: calc(var(--order) * 70ms);
+  }
+
+  .prezzer-backdrop .rise {
+    animation: prezzer-rise 14s ease-in-out infinite;
+  }
+
+  .prezzer-backdrop .drift {
+    animation: prezzer-drift max(var(--loop), var(--loop) * -1) ease-in-out infinite;
+  }
+
+  .prezzer-backdrop .drift[style*="--loop: -"],
+  .prezzer-backdrop .drift[style*="--loop:-"] {
+    animation-direction: reverse;
+  }
+}
+
+@keyframes prezzer-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes prezzer-open {
+  from {
+    transform: rotate(-60deg);
+  }
+}
+
+@keyframes prezzer-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+/* Mostly still, then a quarter turn at a time. */
+@keyframes prezzer-turn {
+  0%,
+  20% {
+    transform: rotate(0deg);
+  }
+  25%,
+  45% {
+    transform: rotate(90deg);
+  }
+  50%,
+  70% {
+    transform: rotate(180deg);
+  }
+  75%,
+  95% {
+    transform: rotate(270deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes prezzer-scan {
+  from {
+    stroke-dashoffset: var(--from);
+  }
+  to {
+    stroke-dashoffset: var(--to);
+  }
+}
+
+@keyframes prezzer-rib {
+  from {
+    transform: translateY(1080px);
+  }
+}
+
+@keyframes prezzer-rise {
+  50% {
+    transform: translateY(-190px);
+  }
+}
+
+@keyframes prezzer-drift {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(36px, -22px);
+  }
+  75% {
+    transform: translate(-28px, 26px);
+  }
+}

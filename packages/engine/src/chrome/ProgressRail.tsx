@@ -1,92 +1,74 @@
-import { motion } from 'motion/react'
+import { useMemo } from 'react'
 import { useDeck } from '../engine/DeckContext'
-import { withAlpha } from '../theme/tokens'
+import { tint } from './tint'
 
-/** Act-grouped slide dots along the bottom rail + position readout bottom-right. */
+/** Widest a step gets; long decks share the rail's width instead. */
+const stepWidth = 48
+
+/**
+ * The deck as one line of steps along the bottom edge, plus the slide
+ * number bottom-right, the same one the grid and the URL use. Steps group by act in slide order, the current one
+ * fills beat by beat, and the rail keeps its width however long the deck is.
+ */
 export function ProgressRail() {
-  const { slideIndex, beat, denyMode, goToSlide, slides, acts, theme } = useDeck()
+  const { slideIndex, beat, denyMode, goToSlide, slides, acts } = useDeck()
   const current = slides[slideIndex]
+
+  const runs = useMemo(() => {
+    const grouped: { act: number; steps: { title: string; index: number }[] }[] = []
+    for (const [index, { title, act }] of slides.entries()) {
+      const last = grouped.at(-1)
+      const step = { title, index }
+      if (last?.act === act) last.steps.push(step)
+      else grouped.push({ act, steps: [step] })
+    }
+    return grouped
+  }, [slides])
+
+  const fill = (index: number) => {
+    if (index < slideIndex) return 1
+    if (index > slideIndex || !current) return 0
+    return (beat + 1) / current.beats
+  }
 
   return (
     <>
-      <nav aria-label="Slides" className="prezzer-progress">
-        {acts.map((act) => {
-          const actSlides = slides
-            .map((slide, index) => ({ slide, index }))
-            .filter(({ slide }) => slide.act === act.number)
-          if (actSlides.length === 0) return null
-          const isCurrentAct = current?.act === act.number
-
-          return (
-            <div key={act.number} className="prezzer-progress-act">
-              <div className="prezzer-progress-dots">
-                {actSlides.map(({ slide, index }) => {
-                  const isCurrent = index === slideIndex
-                  const isPast = index < slideIndex
-                  return (
-                    <motion.button
-                      key={slide.id}
-                      type="button"
-                      aria-label={`Go to ${slide.id}: ${slide.title}`}
-                      aria-current={isCurrent ? 'page' : undefined}
-                      onClick={() => goToSlide(index)}
-                      className="prezzer-progress-dot"
-                    >
-                      <motion.span
-                        aria-hidden="true"
-                        animate={{
-                          scale: isCurrent ? 1.6 : 1,
-                          backgroundColor: isCurrent
-                            ? act.color
-                            : isPast
-                              ? withAlpha(act.color, 0.33)
-                              : theme.colors.gridLine,
-                          boxShadow: isCurrent
-                            ? `0 0 10px ${withAlpha(act.color, 0.67)}`
-                            : '0 0 0 transparent',
-                        }}
-                        transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-                      />
-                    </motion.button>
-                  )
-                })}
-              </div>
-              <span
-                className="prezzer-progress-label"
-                style={{
-                  color: isCurrentAct ? act.color : theme.colors.textMuted,
-                  opacity: isCurrentAct ? 0.9 : 0.35,
-                }}
+      <nav
+        aria-label="Slides"
+        className="prezzer-progress"
+        style={{ width: `${slides.length * stepWidth}px` }}
+      >
+        {runs.map(({ act, steps }) => (
+          <div
+            key={steps[0]?.index}
+            className="prezzer-progress-act"
+            style={{
+              ...tint(acts.find(({ number }) => number === act)?.color ?? 'currentColor'),
+              flexGrow: steps.length,
+            }}
+          >
+            {steps.map(({ title, index }) => (
+              <button
+                key={index}
+                type="button"
+                aria-label={`Go to slide ${index + 1}: ${title}`}
+                aria-current={index === slideIndex ? 'page' : undefined}
+                title={title}
+                onClick={() => goToSlide(index)}
+                className="prezzer-progress-step"
               >
-                {act.number}
-              </span>
-            </div>
-          )
-        })}
+                <span className="prezzer-progress-bar">
+                  <span style={{ transform: `scaleX(${fill(index)})` }} />
+                </span>
+              </button>
+            ))}
+          </div>
+        ))}
       </nav>
 
       <div className="prezzer-progress-readout">
-        {denyMode && (
-          <motion.span
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="prezzer-deny-badge"
-            style={{
-              color: theme.colors.errorRed,
-              borderColor: withAlpha(theme.colors.errorRed, 0.53),
-              textShadow: `0 0 8px ${withAlpha(theme.colors.errorRed, 0.4)}`,
-            }}
-          >
-            DENY
-          </motion.span>
-        )}
-        {current && (
-          <span style={{ color: theme.colors.textMuted, opacity: 0.6 }}>
-            {current.id}
-            {current.deep && ' ▽'}
-            {current.beats > 1 && ` · ${beat + 1}/${current.beats}`}
-          </span>
-        )}
+        {denyMode && <span className="prezzer-deny-badge">deny</span>}
+        {current && <span>{slideIndex + 1}</span>}
       </div>
     </>
   )

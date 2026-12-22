@@ -1,0 +1,243 @@
+/* Chrome drawn on the slide canvas. Sizes are canvas pixels, and nothing
+   goes under 20px: it all has to survive a projector. */
+
+.prezzer-creed-chip,
+.prezzer-slide-tag {
+  padding: 6px 18px;
+  border: var(--prezzer-style-rule) solid;
+  border-radius: min(var(--prezzer-style-radius), 999px);
+  font-family: var(--prezzer-font-label);
+  font-size: 20px;
+  letter-spacing: var(--prezzer-style-label-tracking);
+  line-height: 1.3;
+  text-transform: var(--prezzer-style-label-case);
+}
+
+.prezzer-creed-chip {
+  color: var(--prezzer-tint);
+}
+
+.prezzer-slide-tag {
+  padding: 1px 16px;
+  color: var(--prezzer-color-highlight);
+}
+
+/* The rail and readout carry the slide's ground with them, so they stay
+   legible over a figure, a photo, or a section break. */
+.prezzer-progress {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  z-index: var(--prezzer-layer-navigation);
+  display: flex;
+  width: max-content;
+  max-width: 64%;
+  padding: 0 14px;
+  gap: 14px;
+  background: var(--prezzer-color-background);
+  border-radius: min(var(--prezzer-style-radius), 18px);
+  transform: translateX(-50%);
+}
+
+.prezzer-progress-act {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.prezzer-slide-frame .prezzer-progress {
+  display: none;
+}
+
+.prezzer-progress-step {
+  display: grid;
+  min-width: 0;
+  height: 32px;
+  padding: 0 min(2px, 8%);
+  flex: 1 1 0;
+  align-items: center;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.prezzer-progress-bar {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: min(var(--prezzer-style-radius), 4px);
+  background: color-mix(in srgb, var(--prezzer-color-text-muted) 32%, transparent);
+  transition: height 180ms ease;
+}
+
+.prezzer-progress-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--prezzer-tint);
+  transform-origin: left;
+  transition: transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.prezzer-progress-step:not([aria-current]) .prezzer-progress-bar > span {
+  opacity: 0.55;
+}
+
+.prezzer-progress-step[aria-current] .prezzer-progress-bar,
+.prezzer-progress-step:hover .prezzer-progress-bar {
+  height: 10px;
+}
+
+.prezzer-progress-readout {
+  position: absolute;
+  right: 24px;
+  bottom: 4px;
+  z-index: var(--prezzer-layer-navigation);
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 14px;
+  gap: 16px;
+  color: var(--prezzer-color-text-muted);
+  background: var(--prezzer-color-background);
+  border-radius: min(var(--prezzer-style-radius), 16px);
+  font-family: var(--prezzer-font-label);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.prezzer-deny-badge {
+  padding: 0 14px;
+  color: var(--prezzer-color-background);
+  background: var(--prezzer-color-danger);
+  border-radius: min(var(--prezzer-style-radius), 6px);
+}
+
+.prezzer-rollout-badge {
+  position: absolute;
+  top: 40px;
+  right: 48px;
+  z-index: var(--prezzer-layer-navigation);
+  padding: 8px 22px;
+  color: var(--prezzer-tint);
+  background: var(--prezzer-color-background);
+  border: 3px solid;
+  border-radius: min(var(--prezzer-style-radius), 8px);
+  font-family: var(--prezzer-font-label);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.prezzer-rollout-badge[data-filled="true"] {
+  color: var(--prezzer-color-background);
+  background: var(--prezzer-tint);
+  border-color: var(--prezzer-tint);
+}
+
+.prezzer-slide-art,
+.prezzer-slide-art-image,
+.prezzer-slide-art-scrim,
+.prezzer-slide-art-edge {
+  position: absolute;
+  inset: 0;
+}
+
+.prezzer-slide-art {
+  z-index: var(--prezzer-layer-background);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.prezzer-slide-art-image {
+  width: 100%;
+  height: 100%;
+}
+
+.prezzer-slide-header {
+  position: relative;
+  z-index: var(--prezzer-layer-content);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 32px;
+  margin-bottom: 40px;
+}
+
+.prezzer-slide-header-copy {
+  min-width: 0;
+}
+
+.prezzer-slide-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 10px;
+  font-family: var(--prezzer-font-label);
+  font-size: 24px;
+  line-height: 28px;
+  letter-spacing: var(--prezzer-style-label-tracking);
+  text-transform: var(--prezzer-style-label-case);
+}
+
+.prezzer-slide-act {
+  color: var(--prezzer-tint, var(--prezzer-color-text-muted));
+}
+
+.prezzer-slide-title {
+  margin: 0;
+  color: var(--prezzer-color-text-primary);
+  font-family: var(--prezzer-font-display);
+  font-size: calc(72px * var(--prezzer-style-display-scale));
+  font-weight: var(--prezzer-style-display-weight);
+  letter-spacing: var(--prezzer-style-display-tracking);
+  line-height: 1.15;
+  text-transform: var(--prezzer-style-display-case);
+  text-wrap: balance;
+}
+
+.prezzer-slide-creeds {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.prezzer-starfield {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.prezzer-star {
+  position: absolute;
+  border-radius: 999px;
+}
+
+.prezzer-stat-rail {
+  position: absolute;
+  top: 50%;
+  right: 112px;
+  z-index: var(--prezzer-layer-content);
+  display: flex;
+  flex-direction: column;
+  gap: 44px;
+  text-align: right;
+  transform: translateY(-50%);
+}
+
+.prezzer-stat-value {
+  color: var(--prezzer-color-accent);
+  font-family: var(--prezzer-font-display);
+  font-size: calc(72px * var(--prezzer-style-display-scale));
+  font-weight: var(--prezzer-style-display-weight);
+  letter-spacing: var(--prezzer-style-display-tracking);
+  line-height: 1;
+}
+
+.prezzer-stat-label {
+  margin-top: 8px;
+  color: var(--prezzer-color-text-muted);
+  font-size: 26px;
+}

@@ -2,52 +2,45 @@ import { motion } from 'motion/react'
 import type { ReactNode } from 'react'
 import { useDeck } from '../engine/DeckContext'
 import { springs } from '../motion/animations'
-import { withAlpha } from '../theme/tokens'
 import { CreedChip } from './CreedChip'
+import { tint } from './tint'
 
-interface SlideHeaderProps {
-  act: number
+export interface SlideHeaderProps {
   title: ReactNode
-  /** Small yellow tag before the act label, e.g. "⚡ war story" */
-  tag?: string
-  creeds?: string[]
+  /** Names this act above the title; omit it for a title alone */
+  act?: number | undefined
+  /** Small tag before the act name, e.g. "war story" */
+  tag?: string | undefined
+  creeds?: string[] | undefined
 }
 
-/** Standard content-slide header: act eyebrow, display title, creed chips right. */
+/** Standard content-slide header: title, optional act line above, creed chips right. */
 export function SlideHeader({ act, title, tag, creeds }: SlideHeaderProps) {
-  const { acts, theme } = useDeck()
-  const actDef = acts.find((a) => a.number === act)
+  const { acts } = useDeck()
+  const actDef = acts.find((candidate) => candidate.number === act)
   return (
     <header className="prezzer-slide-header">
       <div className="prezzer-slide-header-copy">
-        <motion.div
-          initial={{ opacity: 0, x: -12 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ ...springs.snappy, delay: 0.05 }}
-          className="prezzer-slide-eyebrow"
-        >
-          {tag && (
-            <span
-              className="prezzer-slide-tag"
-              style={{
-                color: theme.colors.electricYellow,
-                borderColor: withAlpha(theme.colors.electricYellow, 0.33),
-                backgroundColor: withAlpha(theme.colors.electricYellow, 0.07),
-              }}
-            >
-              {tag}
-            </span>
-          )}
-          <span style={{ color: actDef?.color ?? theme.colors.textMuted }}>
-            act {act} · {actDef?.title}
-          </span>
-        </motion.div>
+        {(tag || act !== undefined) && (
+          <motion.div
+            initial={{ opacity: 0, x: -12 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ ...springs.snappy, delay: 0.05 }}
+            className="prezzer-slide-eyebrow"
+          >
+            {tag && <span className="prezzer-slide-tag">{tag}</span>}
+            {act !== undefined && (
+              <span className="prezzer-slide-act" style={actDef && tint(actDef.color)}>
+                {actDef?.title ?? `act ${act}`}
+              </span>
+            )}
+          </motion.div>
+        )}
         <motion.h2
           initial={{ opacity: 0, y: 18, filter: 'blur(6px)' }}
           animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
           transition={{ ...springs.smooth, delay: 0.12 }}
           className="prezzer-slide-title"
-          style={{ color: theme.colors.textPrimary }}
         >
           {title}
         </motion.h2>

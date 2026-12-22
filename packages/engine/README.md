@@ -5,7 +5,7 @@
 [![npm](https://img.shields.io/npm/v/prezzer?logo=npm&logoColor=white&color=e135ff)](https://www.npmjs.com/package/prezzer)
 [![License](https://img.shields.io/github/license/hyperb1iss/prezzer?color=80ffea)](https://github.com/hyperb1iss/prezzer/blob/main/LICENSE)
 
-The React presentation engine behind [Prezzer](https://github.com/hyperb1iss/prezzer): beat-driven slides, presenter chrome, SilkCircuit theming, motion primitives, and a build command that bakes the whole deck into one self-contained HTML file.
+The React presentation engine behind [Prezzer](https://github.com/hyperb1iss/prezzer): beat-driven slides, presenter chrome, eight themes, ready-made layouts, motion primitives, and a build command that bakes the whole deck into one self-contained HTML file.
 
 For a new deck, use the scaffolder:
 
@@ -36,6 +36,7 @@ export function App() {
 
 - `prezzer` exports the deck, providers, beats, hooks, types, themes, and motion primitives.
 - `prezzer/chrome` exports the built-in headers, rails, badges, notes, grid, shortcut help, starfield, and art layer.
+- `prezzer/layouts` exports whole slides (covers, sections, points, cards, steps, comparisons, numbers, code, pictures) and the geometric backdrops.
 - `prezzer/widgets` exports the imperative widget registry.
 - `prezzer/theme` and `prezzer/motion` provide focused imports.
 - `prezzer/markdown` turns pre-rendered markdown slide data into `SlideDef[]`; the bun plugin emits calls to it for `.md` imports.

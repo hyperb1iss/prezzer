@@ -40,14 +40,23 @@ export function useKeyboardShortcuts({
   onAdvanceIntercept,
   enabled = true,
 }: UseKeyboardShortcutsOptions = {}): void {
-  const { next, prev, nextSlide, prevSlide, goToSlide, totalSlides, toggleDeny, fireAutoplay } =
-    useDeck()
+  const {
+    next,
+    prev,
+    nextSlide,
+    prevSlide,
+    goToSlide,
+    totalSlides,
+    toggleDeny,
+    fireAutoplay,
+    toggleBlackout,
+  } = useDeck()
 
   const handleKeyDown = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
 
-    // A held toggle key must not strobe fullscreen/notes/grid/deny/autoplay.
-    if (event.repeat && /^[fngdap?]$/i.test(event.key)) return
+    // A held toggle key must not strobe fullscreen, notes, or the blackout.
+    if (event.repeat && /^[fngdapb.?]$/i.test(event.key)) return
 
     const target = event.target
     if (target instanceof Element && target.closest(interactiveElementSelector)) {
@@ -61,7 +70,7 @@ export function useKeyboardShortcuts({
       const deckKey =
         [' ', 'ArrowRight', 'ArrowLeft', 'PageDown', 'PageUp', 'Home', 'End'].includes(event.key) ||
         /^[0-9]$/.test(event.key) ||
-        /^[fndap]$/i.test(event.key)
+        /^[fndapb.]$/i.test(event.key)
       if (deckKey) event.preventDefault()
       return
     }
@@ -132,6 +141,14 @@ export function useKeyboardShortcuts({
       case 'A':
         event.preventDefault()
         fireAutoplay()
+        break
+
+      // Presentation clickers send "b" or "." from their blank-screen button.
+      case 'b':
+      case 'B':
+      case '.':
+        event.preventDefault()
+        toggleBlackout()
         break
 
       case '?':

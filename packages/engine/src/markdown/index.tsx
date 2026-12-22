@@ -1,5 +1,7 @@
+import { Backdrop } from '../backdrop/Backdrop'
 import { Beat } from '../engine/Beat'
 import type { TransitionType } from '../motion/animations'
+import type { BackdropKind } from '../theme/tokens'
 import type { SlideDef } from '../types'
 
 /**
@@ -16,15 +18,18 @@ export interface MarkdownSlideData {
   act?: number | undefined
   beats: number
   transition?: TransitionType | undefined
+  /** Figure behind the slide: a named one, or `true` for the theme's own */
+  backdrop?: BackdropKind | true | undefined
   deep?: boolean | undefined
   badge?: string | undefined
   notes: string[]
   chunks: string[]
 }
 
-function MarkdownChunks({ chunks }: { chunks: string[] }) {
+function MarkdownChunks({ chunks, backdrop }: Pick<MarkdownSlideData, 'chunks' | 'backdrop'>) {
   return (
     <div className="prezzer-markdown-slide">
+      {backdrop && <Backdrop kind={backdrop === true ? undefined : backdrop} />}
       {chunks.map((html, index) =>
         index === 0 ? (
           <div
@@ -57,6 +62,6 @@ export function markdownSlides(data: readonly MarkdownSlideData[]): SlideDef[] {
     ...(slide.transition !== undefined ? { transition: slide.transition } : {}),
     ...(slide.deep !== undefined ? { deep: slide.deep } : {}),
     ...(slide.badge !== undefined ? { badge: slide.badge } : {}),
-    component: () => <MarkdownChunks chunks={slide.chunks} />,
+    component: () => <MarkdownChunks chunks={slide.chunks} backdrop={slide.backdrop} />,
   }))
 }

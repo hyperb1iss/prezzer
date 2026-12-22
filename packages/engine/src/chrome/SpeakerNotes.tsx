@@ -1,11 +1,10 @@
 import { motion } from 'motion/react'
 import { useEffect, useRef } from 'react'
 import { useDeck } from '../engine/DeckContext'
-import { withAlpha } from '../theme/tokens'
 
 /** `n` overlay for speaker notes. Unscaled for readability. */
 export function SpeakerNotes() {
-  const { slideIndex, beat, slides, theme } = useDeck()
+  const { slideIndex, beat, slides } = useDeck()
   const panelRef = useRef<HTMLElement>(null)
   const def = slides[slideIndex]
 
@@ -30,42 +29,25 @@ export function SpeakerNotes() {
       exit={{ y: '100%' }}
       transition={{ type: 'spring', stiffness: 300, damping: 32 }}
       className="prezzer-speaker-notes"
-      style={{
-        backgroundColor: withAlpha(theme.colors.terminalBlack, 0.94),
-        borderColor: withAlpha(theme.colors.electricPurple, 0.27),
-      }}
     >
       <div className="prezzer-speaker-notes-header">
-        <span style={{ color: theme.colors.electricPurple }}>
-          {def.id}
+        <span className="prezzer-speaker-notes-title">
+          {def.title}
           {def.deep && ' ▽'}
         </span>
-        <span style={{ color: theme.colors.textPrimary }}>{def.title}</span>
         {def.beats > 1 && (
-          <span style={{ color: theme.colors.textMuted }}>
+          <span>
             beat {beat + 1}/{def.beats}
           </span>
         )}
-        <span className="prezzer-speaker-notes-hint" style={{ color: theme.colors.textMuted }}>
-          n to close
-        </span>
+        <span className="prezzer-speaker-notes-hint">n to close</span>
       </div>
       <ul className="prezzer-speaker-notes-list">
-        {def.notes.map((note) => (
-          <li
-            key={note}
-            className="prezzer-speaker-note"
-            style={{ color: withAlpha(theme.colors.textPrimary, 0.85) }}
-          >
-            <span style={{ color: theme.colors.neonCyan }}>▸ </span>
-            {note}
-          </li>
+        {def.notes.map((note, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: notes are static text and may repeat
+          <li key={index}>{note}</li>
         ))}
-        {def.notes.length === 0 && (
-          <li className="prezzer-speaker-note" style={{ color: theme.colors.textMuted }}>
-            no notes for this slide
-          </li>
-        )}
+        {def.notes.length === 0 && <li>no notes for this slide</li>}
       </ul>
     </motion.aside>
   )

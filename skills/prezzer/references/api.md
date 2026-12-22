@@ -9,18 +9,19 @@ import { Deck } from "prezzer";
 <Deck slides={slides} acts={acts} theme={theme} />;
 ```
 
-| Prop                   | Type                  | Default       | Notes                                                                                                                                                      |
-| ---------------------- | --------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `slides`               | `readonly SlideDef[]` | required      | Navigation tolerates empty and live-changing lists; an empty deck renders a placeholder                                                                    |
-| `acts`                 | `readonly ActDef[]`   | derived       | Derived acts get one entry per distinct `act` number, titled `act N`, colored from the theme palette in order purple → cyan → coral → yellow → green → red |
-| `theme`                | `Theme`               | `silkCircuit` | See [theming.md](theming.md)                                                                                                                               |
-| `hashSync`             | `boolean`             | `true`        | Mirror position into `location.hash`; pass `false` when embedding the deck inside a host page that owns the URL                                            |
-| `designWidth`          | `number`              | `1920`        | Fixed design canvas, uniformly scaled to the viewport (reveal.js technique)                                                                                |
-| `designHeight`         | `number`              | `1080`        | Author in absolute pixels against this canvas; sizes stay stable at any window size                                                                        |
-| `minScale`, `maxScale` | `number`              | `0.2`, `2`    | Clamp on the viewport scale factor for extreme displays (tiny embeds, LED walls)                                                                           |
-| `extraChrome`          | `ReactNode`           | none          | Rendered outside the scaled canvas, inside the themed viewport                                                                                             |
-| `showProgressRail`     | `boolean`             | `true`        |                                                                                                                                                            |
-| `showScanlines`        | `boolean`             | `true`        | Subtle CRT texture layer                                                                                                                                   |
+| Prop                   | Type                  | Default       | Notes                                                                                                                                                        |
+| ---------------------- | --------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `slides`               | `readonly SlideDef[]` | required      | Navigation tolerates empty and live-changing lists; an empty deck renders a placeholder                                                                      |
+| `acts`                 | `readonly ActDef[]`   | derived       | One entry per distinct `act` number in use. Any act you leave out, or whose `color` you omit, is titled `act N` and colored from the theme's series in order |
+| `theme`                | `Theme`               | `silkCircuit` | See [theming.md](theming.md)                                                                                                                                 |
+| `hashSync`             | `boolean`             | `true`        | Mirror position into `location.hash`; pass `false` when embedding the deck inside a host page that owns the URL                                              |
+| `designWidth`          | `number`              | `1920`        | Fixed design canvas, uniformly scaled to the viewport (reveal.js technique)                                                                                  |
+| `designHeight`         | `number`              | `1080`        | Author in absolute pixels against this canvas; sizes stay stable at any window size                                                                          |
+| `minScale`, `maxScale` | `number`              | `0.2`, `2`    | Clamp on the viewport scale factor for extreme displays (tiny embeds, LED walls)                                                                             |
+| `extraChrome`          | `ReactNode`           | none          | Rendered outside the scaled canvas, inside the themed viewport                                                                                               |
+| `showProgressRail`     | `boolean`             | `true`        |                                                                                                                                                              |
+| `showScanlines`        | `boolean`             | `true`        | CRT texture, in themes that carry one                                                                                                                        |
+| `gridPreviews`         | `boolean`             | `true`        | Live slide previews in the grid overview; `false` lists titles only, for decks whose slides are heavy to mount or do something when they mount               |
 
 `Deck` composes `MotionConfig reducedMotion="user"` → `DeckProvider` → `SlideWidgetProvider` → the shell (scaled canvas, keyboard and touch nav, notes and grid overlays, badge, progress rail). Compose `DeckProvider` and the pieces manually only when the shell's layout genuinely doesn't fit.
 
@@ -28,19 +29,22 @@ import { Deck } from "prezzer";
 
 Defaults below are what `resolveSlide` fills in; the engine always works with the resolved form.
 
-| Field        | Type                      | Default   | Meaning                                                                                                                                                                                          |
-| ------------ | ------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`         | `string`                  | required  | Outline id, e.g. `"S9"`. Stable across reorders; shown in notes and grid                                                                                                                         |
-| `title`      | `string`                  | required  | Accessible label and grid card title                                                                                                                                                             |
-| `component`  | `ComponentType`           | required  | The slide itself                                                                                                                                                                                 |
-| `act`        | `number`                  | `0`       | Groups the progress rail and colors the grid cards; matches an `ActDef.number`                                                                                                                   |
-| `beats`      | `number`                  | `1`       | Total in-slide states **including the initial one**; `1` = no in-slide advance. A mounted `<Beat at>` past the declared range logs a console warning naming the count to declare, in every build |
-| `transition` | `TransitionType`          | `"morph"` | See [motion.md](motion.md) for the eight personalities                                                                                                                                           |
-| `notes`      | `string[]`                | `[]`      | Speaker notes for the `n` overlay                                                                                                                                                                |
-| `deep`       | `boolean`                 | none      | ▽ deep slide, first to compress when time runs short; marked in notes and grid                                                                                                                   |
-| `badge`      | `RolloutStatus \| string` | none      | Honest status stamp rendered top-right by the shell; the `RolloutStatus` union autocompletes the built-in vocabulary, any string renders. See RolloutBadge in [chrome.md](chrome.md)             |
+| Field        | Type                      | Default    | Meaning                                                                                                                                                                                          |
+| ------------ | ------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`         | `string`                  | required   | Outline id, e.g. `"S9"`. Stable across reorders; never shown to the audience                                                                                                                     |
+| `title`      | `string`                  | required   | Accessible label and grid card title                                                                                                                                                             |
+| `component`  | `ComponentType`           | required   | The slide itself                                                                                                                                                                                 |
+| `act`        | `number`                  | `0`        | Groups the progress rail and colors the grid cards; matches an `ActDef.number`                                                                                                                   |
+| `beats`      | `number`                  | `1`        | Total in-slide states **including the initial one**; `1` = no in-slide advance. A mounted `<Beat at>` past the declared range logs a console warning naming the count to declare, in every build |
+| `transition` | `TransitionType`          | `"morph"`  | See [motion.md](motion.md) for the eight personalities                                                                                                                                           |
+| `notes`      | `string[]`                | `[]`       | Speaker notes for the `n` overlay                                                                                                                                                                |
+| `deep`       | `boolean`                 | none       | ▽ deep slide, first to compress when time runs short; marked in notes and grid                                                                                                                   |
+| `badge`      | `RolloutStatus \| string` | none       | Status stamp rendered top-right by the shell; the `RolloutStatus` union autocompletes the built-in vocabulary, any string renders. See RolloutBadge in [chrome.md](chrome.md)                    |
+| `theme`      | `Theme`                   | the deck's | Restyles this slide and the chrome around it. See [theming.md](theming.md)                                                                                                                       |
 
-`ActDef` is `{ number: number; title: string; color: string }`. Pass explicit acts when labels and colors carry meaning; otherwise let the deck derive them.
+`ActDef` is `{ number: number; title: string; color?: string }`. Pass explicit acts when labels and colors carry meaning; otherwise let the deck derive them.
+
+A slide that throws while rendering is replaced by an error card naming the exception, and the rest of the deck keeps working. The error still reaches the console, and `prezzer render` refuses to film the slide.
 
 ## Beat
 
@@ -60,28 +64,29 @@ All deck hooks throw outside a `DeckProvider`.
 | ---------------- | ----------------------------------------------------------- |
 | `useBeat()`      | Current in-slide beat, 0-indexed                            |
 | `useDenyMode()`  | Whether the `d` deny variant is active on the current slide |
-| `useDeckTheme()` | The active `Theme`                                          |
+| `useDeckTheme()` | The current slide's `Theme`, or the deck's                  |
 | `useDeck()`      | The full context, below                                     |
 
-`useDeck()` surface. State: `slideIndex`, `beat`, `direction`, `slides` (resolved), `acts`, `theme`, `totalSlides`, `denyMode`, `autoplaySignal`. Actions: `next()`, `prev()`, `nextSlide()`, `prevSlide()`, `goToSlide(index)`, `toggleDeny()`, `fireAutoplay()`.
+`useDeck()` surface. State: `slideIndex`, `beat`, `direction`, `slides` (resolved), `acts`, `theme`, `deckTheme`, `canvas`, `totalSlides`, `denyMode`, `blackout`, `autoplaySignal`. Actions: `next()`, `prev()`, `nextSlide()`, `prevSlide()`, `goToSlide(index)`, `toggleDeny()`, `fireAutoplay()`, `toggleBlackout()`.
 
 The root also exports the shell's building blocks (`useKeyboardShortcuts`, `useSlideScale`, `useTouchNavigation`, `useFullscreen`, `SlideContainer`, and the `interactiveElementSelector` guard string) for custom shells only; `Deck` already wires them. A custom shell also needs `useSlideWidgets()` from `prezzer/widgets` to wire `onAdvanceIntercept`, or widgets never claim the spacebar (see [widgets.md](widgets.md)).
 
 ## Navigation model
 
-| Key                        | Action                                                                                        |
-| -------------------------- | --------------------------------------------------------------------------------------------- |
-| `space`, `→`, `pgdn`       | Start the next pending widget, else next beat, else next slide                                |
-| `←`, `pgup`                | Previous beat, else previous slide **landed fully revealed**                                  |
-| `shift` + advance/back key | Whole slide, skipping beats and widgets. Applies to arrows, `space`, `pgup`, and `pgdn` alike |
-| `1` to `9`                 | Jump straight to slides one through nine (the grid is random access beyond that)              |
-| `home`, `end`              | First or last slide                                                                           |
-| `g` / `n` / `f`            | Grid overview / speaker notes / fullscreen                                                    |
-| `d`                        | Deny mode; auto-resets on slide change                                                        |
-| `a`                        | Fire the autoplay signal (increments `autoplaySignal`)                                        |
-| `?`                        | Shortcut help overlay                                                                         |
-| `p`                        | Open (or focus) the presenter window                                                          |
-| `esc`                      | Close the open modal, then notes, then exit fullscreen                                        |
+| Key                        | Action                                                                                                      |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `space`, `→`, `pgdn`       | Start the next pending widget, else next beat, else next slide                                              |
+| `←`, `pgup`                | Previous beat, else previous slide **landed fully revealed**                                                |
+| `shift` + advance/back key | Whole slide, skipping beats and widgets. Applies to arrows, `space`, `pgup`, and `pgdn` alike               |
+| `1` to `9`                 | Jump straight to slides one through nine (the grid is random access beyond that)                            |
+| `home`, `end`              | First or last slide                                                                                         |
+| `g` / `n` / `f`            | Grid overview / speaker notes / fullscreen                                                                  |
+| `d`                        | Deny mode; auto-resets on slide change                                                                      |
+| `b`, `.`                   | Cover the screen in black. The next step only uncovers it, on the slide you left; a jump uncovers and moves |
+| `a`                        | Fire the autoplay signal (increments `autoplaySignal`)                                                      |
+| `?`                        | Shortcut help overlay                                                                                       |
+| `p`                        | Open (or focus) the presenter window                                                                        |
+| `esc`                      | Uncover the screen, then close the open modal, then notes, then exit fullscreen                             |
 
 Shortcuts are skipped when `meta`, `ctrl`, or `alt` is held (`shift` stays live, since it upgrades advances to whole-slide jumps) or when the event target is inside the guard selector: `a`, `button`, `input`, `select`, `textarea`, `video`, `audio`, `summary`, `[role="button"]`, any `[contenteditable]` not set to `"false"`, or anything under `[data-prezzer-interactive]`. Browser shortcuts and embedded interactive demos keep working. Mark custom demo surfaces (canvas playgrounds, ARIA widgets) with `data-prezzer-interactive` to keep the deck's hands off them; the same guard applies to touch. Holding a toggle key (`f`/`n`/`g`/`d`/`a`/`p`/`?`) fires once, not per key-repeat. Page up/down means presenter clickers work unconfigured.
 
@@ -91,11 +96,11 @@ Touch shares the exact same ordering guarantees: horizontal swipes past 50px nav
 
 ## Presenter view
 
-`p` opens the same artifact in a second window with `?presenter`: a console showing the current slide's notes large, live current and next slide previews, beat/deny position, a click-to-reset elapsed timer, and a clock. The audience window owns the navigation truth. Every key pressed in the presenter (space, arrows, shift-jumps, digits, `d`, `a`) is forwarded there as a command, and state streams back over `postMessage` through the `window.open` pair, which works from `file://` where BroadcastChannel does not. The presenter re-introduces itself on a two-second heartbeat, so a reloaded audience window re-adopts it automatically; `p` in the audience refocuses the existing console. Slide components render inside the previews through a frozen deck context, so `useBeat()`/`useDenyMode()` reflect the previewed position, while imperative widgets stay idle there.
+`p` opens the same artifact in a second window with `?presenter`: a console showing the current slide's notes large, a live preview of what is on screen and of what the next advance brings (another beat, or the next slide), the beat, deny, and blackout state, a talk timer, and a clock. The timer starts on your first move and has start, pause, and reset buttons. The audience window owns the navigation truth. Every key pressed in the presenter (space, arrows, shift-jumps, digits, `d`, `b`, `a`) is forwarded there as a command, and state streams back over `postMessage` through the `window.open` pair, which works from `file://` where BroadcastChannel does not. The presenter re-introduces itself on a two-second heartbeat, so a reloaded audience window re-adopts it automatically; `p` in the audience refocuses the existing console. Slide components render inside the previews through a frozen deck context, so `useBeat()`/`useDenyMode()` reflect the previewed position, while imperative widgets stay idle there.
 
 ## Print and PDF export
 
-Open the artifact with `?print` to render every slide as one fully revealed 16:9 page (each page is the design canvas; `@page` rules match it), with animations globally skipped so entrance states land at their targets. The browser's print dialog is the PDF exporter, with no headless dependency. Chromium-family browsers honor the `@page` size exactly; Firefox ignores `@page size` and letterboxes into its paper size. The on-screen view shrinks the pages for preview; printed output is exact. Widgets render in their initial state, so decks with live demos get the demo's resting frame on the page.
+Open the artifact with `?print` to render every slide as one fully revealed page (each page is the design canvas, whatever its proportions; `@page` rules match it), with animations globally skipped so entrance states land at their targets. The browser's print dialog is the PDF exporter, with no headless dependency. Chromium-family browsers honor the `@page` size exactly; Firefox ignores `@page size` and letterboxes into its paper size. The on-screen view shrinks the pages for preview; printed output is exact. Widgets render in their initial state, so decks with live demos get the demo's resting frame on the page.
 
 ## Hash deep links
 

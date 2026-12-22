@@ -18,7 +18,19 @@ const reset = color('\x1b[0m')
 
 /** A source entry still loads its scripts by path; a baked deck carries them inline. */
 export function isSourceEntry(html: string): boolean {
-  return /<script\b[^>]*\bsrc\s*=\s*["'](?!data:|https?:)[^"']+\.(?:tsx?|jsx?|mjs)["']/i.test(html)
+  let found = false
+  // Parsed rather than searched, because a deck about web code shows script
+  // tags as text inside its own bundle.
+  new HTMLRewriter()
+    .on('script[src]', {
+      element(script) {
+        const src = script.getAttribute('src') ?? ''
+        if (!/^(?:data:|(?:https?:)?\/\/)/i.test(src) && /\.(?:tsx?|jsx?|mjs)$/i.test(src))
+          found = true
+      },
+    })
+    .transform(html)
+  return found
 }
 
 const valueFlags = new Set([
@@ -192,8 +204,9 @@ export async function render(args: string[], { bake, fail }: CliHooks) {
     console.error(`${muted}${name}: stopping and removing the partial output${reset}`)
     interrupt.abort()
   }
-  process.on('SIGINT', onSignal)
-  process.on('SIGTERM', onSignal)
+  // SIGHUP is a closed terminal, which would otherwise orphan the browser.
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const
+  for (const name of signals) process.on(name, onSignal)
   try {
     const result = await renderDeck({
       file: built,
@@ -222,7 +235,6 @@ export async function render(args: string[], { bake, fail }: CliHooks) {
     }
     fail(error instanceof Error ? error.message : String(error))
   } finally {
-    process.off('SIGINT', onSignal)
-    process.off('SIGTERM', onSignal)
+    for (const name of signals) process.off(name, onSignal)
   }
 }

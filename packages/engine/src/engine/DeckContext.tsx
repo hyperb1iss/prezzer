@@ -7,8 +7,14 @@ import {
   useMemo,
   useState,
 } from 'react'
-import { silkCircuit, type Theme } from '../theme/tokens'
-import { type ActDef, type ResolvedSlideDef, resolveSlide, type SlideDef } from '../types'
+import { silkCircuit, type Theme, themeSeries } from '../theme/tokens'
+import {
+  type ActDef,
+  type ResolvedActDef,
+  type ResolvedSlideDef,
+  resolveSlide,
+  type SlideDef,
+} from '../types'
 
 interface NavState {
   slideIndex: number
@@ -16,12 +22,27 @@ interface NavState {
   direction: number
 }
 
+/** Design size of a slide, in the pixels slide components are written in. */
+export interface DeckCanvas {
+  width: number
+  height: number
+}
+
+export const defaultCanvas: DeckCanvas = { width: 1920, height: 1080 }
+
 export interface DeckContextValue extends NavState {
   slides: readonly ResolvedSlideDef[]
-  acts: readonly ActDef[]
+  /** One entry per act in use, whether or not the deck declared it */
+  acts: readonly ResolvedActDef[]
+  /** The current slide's theme, falling back to the deck's */
   theme: Theme
+  /** The theme the deck was given, before any per-slide override */
+  deckTheme: Theme
+  canvas: DeckCanvas
   totalSlides: number
   denyMode: boolean
+  /** The screen is covered while the presenter talks */
+  blackout: boolean
   autoplaySignal: number
   next: () => void
   prev: () => void
@@ -30,6 +51,7 @@ export interface DeckContextValue extends NavState {
   goToSlide: (index: number) => void
   toggleDeny: () => void
   fireAutoplay: () => void
+  toggleBlackout: () => void
 }
 
 const DeckContext = createContext<DeckContextValue | null>(null)
@@ -47,6 +69,7 @@ export interface StaticDeckProviderProps {
   slides: readonly SlideDef[]
   acts?: readonly ActDef[] | undefined
   theme?: Theme | undefined
+  canvas?: DeckCanvas | undefined
   slideIndex: number
   beat: number
   denyMode?: boolean | undefined
@@ -61,14 +84,16 @@ export interface StaticDeckProviderProps {
 export function StaticDeckProvider({
   slides: defs,
   acts,
-  theme = silkCircuit,
+  theme: deckTheme = silkCircuit,
+  canvas = defaultCanvas,
   slideIndex,
   beat,
   denyMode = false,
   children,
 }: StaticDeckProviderProps) {
   const slides = useMemo(() => defs.map(resolveSlide), [defs])
-  const resolvedActs = useMemo(() => acts ?? deriveActs(slides, theme), [acts, slides, theme])
+  const theme = slides[slideIndex]?.theme ?? deckTheme
+  const resolvedActs = useMemo(() => resolveActs(slides, acts, theme), [acts, slides, theme])
   const value = useMemo<DeckContextValue>(
     () => ({
       slideIndex,
@@ -77,8 +102,11 @@ export function StaticDeckProvider({
       slides,
       acts: resolvedActs,
       theme,
+      deckTheme,
+      canvas,
       totalSlides: slides.length,
       denyMode,
+      blackout: false,
       autoplaySignal: 0,
       next: noop,
       prev: noop,
@@ -87,8 +115,9 @@ export function StaticDeckProvider({
       goToSlide: noop,
       toggleDeny: noop,
       fireAutoplay: noop,
+      toggleBlackout: noop,
     }),
-    [slideIndex, beat, slides, resolvedActs, theme, denyMode]
+    [slideIndex, beat, slides, resolvedActs, theme, deckTheme, canvas, denyMode]
   )
   return <DeckContext.Provider value={value}>{children}</DeckContext.Provider>
 }
@@ -109,21 +138,29 @@ function formatHash({ slideIndex, beat }: NavState): string {
   return beat > 0 ? `${slideIndex + 1}.${beat}` : `${slideIndex + 1}`
 }
 
-function deriveActs(slides: readonly ResolvedSlideDef[], theme: Theme): ActDef[] {
-  const palette = [
-    theme.colors.electricPurple,
-    theme.colors.neonCyan,
-    theme.colors.coral,
-    theme.colors.electricYellow,
-    theme.colors.successGreen,
-    theme.colors.errorRed,
-  ]
-  const numbers = [...new Set(slides.map((slide) => slide.act))].sort((a, b) => a - b)
-  return numbers.map((number, index) => ({
-    number,
-    title: `act ${number}`,
-    color: palette[index % palette.length] ?? theme.colors.electricPurple,
-  }))
+/**
+ * Every act the slides use, in order. A deck may declare only some of them:
+ * an undeclared act still gets an entry, so its slides never drop out of
+ * the rail or the grid.
+ */
+export function resolveActs(
+  slides: readonly ResolvedSlideDef[],
+  acts: readonly ActDef[] | undefined,
+  theme: Theme
+): ResolvedActDef[] {
+  const series = themeSeries(theme)
+  const declared = new Map(acts?.map((act) => [act.number, act]))
+  const numbers = new Set([...declared.keys(), ...slides.map((slide) => slide.act)])
+  return [...numbers]
+    .sort((a, b) => a - b)
+    .map((number, index) => {
+      const act = declared.get(number)
+      return {
+        number,
+        title: act?.title ?? `act ${number}`,
+        color: act?.color ?? series[index % series.length] ?? theme.colors.primary,
+      }
+    })
 }
 
 export interface DeckProviderProps {
@@ -131,6 +168,7 @@ export interface DeckProviderProps {
   /** Act labels/colors for the rail and grid; derived from slides when omitted */
   acts?: readonly ActDef[] | undefined
   theme?: Theme | undefined
+  canvas?: DeckCanvas | undefined
   /** Mirror position into location.hash; disable when embedding the deck in a host page */
   hashSync?: boolean | undefined
   children: ReactNode
@@ -139,18 +177,22 @@ export interface DeckProviderProps {
 export function DeckProvider({
   slides: defs,
   acts,
-  theme = silkCircuit,
+  theme: deckTheme = silkCircuit,
+  canvas = defaultCanvas,
   hashSync = true,
   children,
 }: DeckProviderProps) {
   const slides = useMemo(() => defs.map(resolveSlide), [defs])
-  const resolvedActs = useMemo(() => acts ?? deriveActs(slides, theme), [acts, slides, theme])
 
   const [nav, setNav] = useState<NavState>(() =>
     hashSync ? parseHash(slides) : { slideIndex: 0, beat: 0, direction: 0 }
   )
   const [denyMode, setDenyMode] = useState(false)
+  const [blackout, setBlackout] = useState(false)
   const [autoplaySignal, setAutoplaySignal] = useState(0)
+
+  const theme = slides[nav.slideIndex]?.theme ?? deckTheme
+  const resolvedActs = useMemo(() => resolveActs(slides, acts, theme), [acts, slides, theme])
 
   // URL hash mirrors position so refresh resumes mid-deck. replaceState
   // keeps that without pushing a history entry per beat — the browser
@@ -205,36 +247,51 @@ export function DeckProvider({
     setDenyMode(false)
   }, [nav.slideIndex])
 
-  const next = useCallback(() => {
-    setNav((prev) => {
-      const def = slides[prev.slideIndex]
-      if (def && prev.beat < def.beats - 1) {
-        return { ...prev, beat: prev.beat + 1, direction: 1 }
-      }
-      if (prev.slideIndex < slides.length - 1) {
-        return { slideIndex: prev.slideIndex + 1, beat: 0, direction: 1 }
-      }
-      return prev
-    })
-  }, [slides])
+  // Stepping while the screen is covered only uncovers it: the presenter
+  // comes back to the slide they left, not one the room never saw.
+  const step = useCallback(
+    (move: (current: NavState) => NavState) => {
+      if (blackout) setBlackout(false)
+      else setNav(move)
+    },
+    [blackout]
+  )
 
-  const prev = useCallback(() => {
-    setNav((current) => {
-      if (current.beat > 0) {
-        return { ...current, beat: current.beat - 1, direction: -1 }
-      }
-      if (current.slideIndex > 0) {
-        const target = current.slideIndex - 1
-        // Land on the previous slide fully revealed
-        return { slideIndex: target, beat: (slides[target]?.beats ?? 1) - 1, direction: -1 }
-      }
-      return current
-    })
-  }, [slides])
+  const next = useCallback(
+    () =>
+      step((current) => {
+        const def = slides[current.slideIndex]
+        if (def && current.beat < def.beats - 1) {
+          return { ...current, beat: current.beat + 1, direction: 1 }
+        }
+        if (current.slideIndex < slides.length - 1) {
+          return { slideIndex: current.slideIndex + 1, beat: 0, direction: 1 }
+        }
+        return current
+      }),
+    [slides, step]
+  )
+
+  const prev = useCallback(
+    () =>
+      step((current) => {
+        if (current.beat > 0) {
+          return { ...current, beat: current.beat - 1, direction: -1 }
+        }
+        if (current.slideIndex > 0) {
+          const target = current.slideIndex - 1
+          // Land on the previous slide fully revealed
+          return { slideIndex: target, beat: (slides[target]?.beats ?? 1) - 1, direction: -1 }
+        }
+        return current
+      }),
+    [slides, step]
+  )
 
   const goToSlide = useCallback(
     (index: number) => {
       if (slides.length === 0) return
+      setBlackout(false)
       const clamped = Math.max(0, Math.min(index, slides.length - 1))
       setNav((current) => ({
         slideIndex: clamped,
@@ -245,24 +302,29 @@ export function DeckProvider({
     [slides]
   )
 
-  const nextSlide = useCallback(() => {
-    setNav((current) =>
-      current.slideIndex < slides.length - 1
-        ? { slideIndex: current.slideIndex + 1, beat: 0, direction: 1 }
-        : current
-    )
-  }, [slides])
+  const nextSlide = useCallback(
+    () =>
+      step((current) =>
+        current.slideIndex < slides.length - 1
+          ? { slideIndex: current.slideIndex + 1, beat: 0, direction: 1 }
+          : current
+      ),
+    [slides, step]
+  )
 
-  const prevSlide = useCallback(() => {
-    setNav((current) =>
-      current.slideIndex > 0
-        ? { slideIndex: current.slideIndex - 1, beat: 0, direction: -1 }
-        : current
-    )
-  }, [])
+  const prevSlide = useCallback(
+    () =>
+      step((current) =>
+        current.slideIndex > 0
+          ? { slideIndex: current.slideIndex - 1, beat: 0, direction: -1 }
+          : current
+      ),
+    [step]
+  )
 
   const toggleDeny = useCallback(() => setDenyMode((current) => !current), [])
   const fireAutoplay = useCallback(() => setAutoplaySignal((current) => current + 1), [])
+  const toggleBlackout = useCallback(() => setBlackout((current) => !current), [])
 
   const value = useMemo<DeckContextValue>(
     () => ({
@@ -270,8 +332,11 @@ export function DeckProvider({
       slides,
       acts: resolvedActs,
       theme,
+      deckTheme,
+      canvas,
       totalSlides: slides.length,
       denyMode,
+      blackout,
       autoplaySignal,
       next,
       prev,
@@ -280,13 +345,17 @@ export function DeckProvider({
       goToSlide,
       toggleDeny,
       fireAutoplay,
+      toggleBlackout,
     }),
     [
       nav,
       slides,
       resolvedActs,
       theme,
+      deckTheme,
+      canvas,
       denyMode,
+      blackout,
       autoplaySignal,
       next,
       prev,
@@ -295,6 +364,7 @@ export function DeckProvider({
       goToSlide,
       toggleDeny,
       fireAutoplay,
+      toggleBlackout,
     ]
   )
 
@@ -319,7 +389,7 @@ export function useDenyMode(): boolean {
   return useDeck().denyMode
 }
 
-/** The active theme, as provided to DeckProvider */
+/** The active theme: the current slide's own, or the deck's */
 export function useDeckTheme(): Theme {
   return useDeck().theme
 }

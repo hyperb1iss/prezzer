@@ -56,6 +56,10 @@ interface FilmRuntime {
  * Playwright serializes it by source.
  */
 function filmRuntime({ seed, epoch }: { seed: number; epoch: number }) {
+  // Init scripts also run in every iframe, where nothing would ever tick this
+  // clock and the frame's page would freeze. Embedded pages keep real time.
+  if (window !== window.top) return
+
   // Local time is base + (film time - start) * rate, unless held (paused).
   type Track = { base: number; start: number; rate: number; held: number | null; done: boolean }
   type MediaTrack = { playing: boolean; anchorFilm: number; anchorMedia: number; ended: boolean }
@@ -146,6 +150,7 @@ function filmRuntime({ seed, epoch }: { seed: number; epoch: number }) {
   fake.cancelIdleCallback = clear
 
   let frames = new Map<number, FrameRequestCallback>()
+  let firing = new Map<number, FrameRequestCallback>()
   let nextFrame = 1
   fake.requestAnimationFrame = (callback: FrameRequestCallback) => {
     const id = nextFrame
@@ -156,6 +161,8 @@ function filmRuntime({ seed, epoch }: { seed: number; epoch: number }) {
   }
   fake.cancelAnimationFrame = (id: number) => {
     frames.delete(id)
+    // A callback may cancel one still to run in the same frame.
+    firing.delete(id)
   }
 
   performance.now = () => clock
@@ -211,8 +218,9 @@ function filmRuntime({ seed, epoch }: { seed: number; epoch: number }) {
     return entry
   }
 
-  // Script-made animations are adopted at creation; CSS animations and
-  // transitions are adopted once the work that started them settles.
+  // Script-made animations are adopted the moment they start, whether by
+  // animate(), play(), or a start time; CSS animations and transitions are
+  // adopted once the work that started them settles.
   const nativeAnimate = Element.prototype.animate
   Element.prototype.animate = function (this: Element, ...args: Parameters<Element['animate']>) {
     const animation = nativeAnimate.apply(this, args)
@@ -223,7 +231,14 @@ function filmRuntime({ seed, epoch }: { seed: number; epoch: number }) {
 
   proto.play = function (this: Animation) {
     const entry = tracks.get(this)
-    if (!entry) return nativePlay.call(this)
+    if (!entry) {
+      nativePlay.call(this)
+      if (this.timeline !== document.timeline) return
+      const from = Number(currentTime?.get?.call(this) ?? 0)
+      retime(track(this, now()), now(), this.playbackRate, from)
+      setCurrent(this, from)
+      return
+    }
     const at = now()
     let time = local(entry, at)
     if (entry.done || (entry.rate > 0 && time >= endOf(this)) || (entry.rate < 0 && time <= 0)) {
@@ -275,15 +290,41 @@ function filmRuntime({ seed, epoch }: { seed: number; epoch: number }) {
       return entry.held === null ? 'running' : 'paused'
     },
   })
-  // Motion syncs WAAPI start times to its frameloop clock, which is the fake
-  // clock and not the document timeline. Tracked animations ignore it.
+  // Start times are positions on the page's clock, which is film time here.
+  // Motion schedules composed transforms by setting one in the future, so a
+  // tracked animation re-anchors to it instead of touching the native value.
   Object.defineProperty(proto, 'startTime', {
     configurable: true,
     get(this: Animation) {
-      return startTime?.get?.call(this)
+      const entry = tracks.get(this)
+      if (!entry || entry.done) return startTime?.get?.call(this)
+      return entry.held === null && entry.rate !== 0 ? entry.start - entry.base / entry.rate : null
     },
     set(this: Animation, value: number | null) {
-      if (!tracks.has(this)) startTime?.set?.call(this, value)
+      if (!tracks.has(this) && (value === null || this.timeline !== document.timeline)) {
+        startTime?.set?.call(this, value)
+        return
+      }
+      // A start time sets an idle `new Animation()` in motion, so it joins
+      // the film here; waiting for the step to settle would leave it running
+      // on the wall clock until then.
+      const entry = tracks.get(this) ?? track(this, now())
+      entry.done = false
+      if (value === null) {
+        entry.held = local(entry, now())
+      } else {
+        entry.held = null
+        retime(entry, value, entry.rate, 0)
+      }
+      setCurrent(this, local(entry, now()))
+    },
+  })
+  // Code that anchors to the document timeline must read the same clock.
+  const timelineTime = Object.getOwnPropertyDescriptor(AnimationTimeline.prototype, 'currentTime')
+  Object.defineProperty(AnimationTimeline.prototype, 'currentTime', {
+    configurable: true,
+    get(this: AnimationTimeline) {
+      return this === document.timeline ? now() : timelineTime?.get?.call(this)
     },
   })
   // Rate changes re-anchor on film time; the native animation stays paused
@@ -348,7 +389,10 @@ function filmRuntime({ seed, epoch }: { seed: number; epoch: number }) {
   }
   const mediaPosition = (element: HTMLMediaElement, entry: MediaTrack, at: number) => {
     if (!entry.playing) return entry.anchorMedia
-    return entry.anchorMedia + ((at - entry.anchorFilm) / 1000) * element.playbackRate
+    const time = entry.anchorMedia + ((at - entry.anchorFilm) / 1000) * element.playbackRate
+    const { duration } = element
+    if (!Number.isFinite(duration) || duration <= 0) return time
+    return element.loop ? time % duration : Math.min(time, duration)
   }
 
   // Playback is simulated: the element stays natively paused and every step
@@ -501,19 +545,12 @@ function filmRuntime({ seed, epoch }: { seed: number; epoch: number }) {
     }
     const duration = element.duration
     let target = mediaPosition(element, entry, at)
-    if (Number.isFinite(duration) && duration > 0) {
-      if (element.loop) {
-        target %= duration
-      } else if (target >= duration) {
-        target = duration
-        if (entry.playing) {
-          entry.playing = false
-          entry.anchorMedia = duration
-          entry.ended = true
-          fire(element, 'pause')
-          fire(element, 'ended')
-        }
-      }
+    if (entry.playing && !element.loop && duration > 0 && target >= duration) {
+      entry.playing = false
+      entry.anchorMedia = duration
+      entry.ended = true
+      fire(element, 'pause')
+      fire(element, 'ended')
     }
     // The page hears time pass once per frame, identically in every worker.
     if (entry.playing) fire(element, 'timeupdate')
@@ -574,7 +611,9 @@ function filmRuntime({ seed, epoch }: { seed: number; epoch: number }) {
         finished += 1
         continue
       }
-      setCurrent(animation, Math.max(0, time))
+      // Before its start time an animation sits at a negative position, which
+      // is how the browser knows to hold (or not hold) its first keyframe.
+      setCurrent(animation, time)
       if (Number.isFinite(end) && entry.held === null) running += 1
     }
     return { finished, running, adopted }
@@ -621,17 +660,15 @@ function filmRuntime({ seed, epoch }: { seed: number; epoch: number }) {
     if (document.fonts.status === 'loading') await settle(document.fonts.ready, 10000)
     const images = [...document.images].filter((image) => !decoded.has(image) && image.src)
     if (images.length === 0) return 0
-    await settle(
-      Promise.all(
-        images.map((image) =>
-          image
-            .decode()
-            .catch(() => undefined)
-            .then(() => decoded.add(image))
-        )
-      ),
-      10000
-    )
+    // Marked before the wait: an image that never settles costs one timeout,
+    // not one on every pass over the page.
+    for (const image of images) {
+      decoded.add(image)
+      // A lazy image off screen or hidden never starts loading by itself, so
+      // its decode would never settle.
+      if (image.loading === 'lazy') image.loading = 'eager'
+    }
+    await settle(Promise.all(images.map((image) => image.decode().catch(() => undefined))), 10000)
     return images.length
   }
 
@@ -714,9 +751,9 @@ function filmRuntime({ seed, epoch }: { seed: number; epoch: number }) {
       const target = clock + Math.max(0, ms)
       await fireTimers(target)
       clock = target
-      const batch = frames
+      firing = frames
       frames = new Map()
-      for (const callback of batch.values()) {
+      for (const callback of firing.values()) {
         try {
           callback(clock)
         } catch (error) {

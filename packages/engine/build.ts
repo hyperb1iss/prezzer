@@ -1,4 +1,5 @@
 import { $ } from 'bun'
+import { silkCircuit, themeToCssVars } from './src/theme/tokens'
 
 await $`rm -rf dist`
 
@@ -6,8 +7,9 @@ const result = await Bun.build({
   entrypoints: [
     './src/index.ts',
     './src/chrome/index.ts',
+    './src/layouts/index.tsx',
     './src/widgets/registry.tsx',
-    './src/theme/tokens.ts',
+    './src/theme/index.ts',
     './src/motion/animations.ts',
     './src/markdown/index.tsx',
   ],
@@ -26,4 +28,16 @@ if (!result.success) {
 }
 
 await $`tsc -p tsconfig.build.json`
-await Bun.write('./dist/styles.css', Bun.file('./src/styles.css'))
+
+// The shell sets every theme property on its own root. These defaults cover
+// engine components used outside it, and come from the token file so the two
+// can never disagree.
+const defaults = Object.entries(themeToCssVars(silkCircuit)).map(
+  ([name, value]) => `  ${name}: ${value};`
+)
+const sheets = await Promise.all(
+  ['shell', 'chrome', 'console', 'backdrop', 'layouts', 'markdown'].map((name) =>
+    Bun.file(`./src/styles/${name}.css`).text()
+  )
+)
+await Bun.write('./dist/styles.css', [`:root {\n${defaults.join('\n')}\n}\n`, ...sheets].join('\n'))

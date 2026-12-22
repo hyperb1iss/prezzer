@@ -1,8 +1,10 @@
+import { highlight } from './src/code/highlight'
 import type { TransitionType } from './src/motion/animations'
+import type { BackdropKind } from './src/theme/tokens'
 
 /**
  * Build-time parser for `.md` deck files. Runs under Bun (the dev server and
- * the bake) via the onLoad hook in bun-plugin.ts — never in the browser, so
+ * the bake) via the onLoad hook in bun-plugin.ts, never in the browser, so
  * Bun.markdown is available. The runtime half lives in src/markdown.
  *
  * Grammar (Slidev-flavored):
@@ -19,6 +21,7 @@ export interface MarkdownSlideData {
   act?: number
   beats: number
   transition?: TransitionType
+  backdrop?: BackdropKind | true
   deep?: boolean
   badge?: string
   notes: string[]
@@ -36,8 +39,54 @@ const transitionNames: readonly TransitionType[] = [
   'split',
 ]
 
+const backdropNames: Record<BackdropKind, true> = {
+  orbit: true,
+  fan: true,
+  draft: true,
+  blocks: true,
+  raster: true,
+  arches: true,
+  overprint: true,
+  aperture: true,
+}
+
 const beatMarkerLine = /^<!--\s*beat\s*-->\s*$/
-const fenceLine = /^(?:```|~~~)/
+
+/**
+ * Whether `line` defines a link target, which renders as nothing. The parser
+ * decides, because plenty of prose has the same shape: "[Q1]: up by 20%", or
+ * a definition glued to the end of a paragraph.
+ */
+function definesLink(line: string, previous: string): boolean {
+  if (!/^ {0,3}\[[^\]]+\]:\s*\S/.test(line)) return false
+  return Bun.markdown.html(`${previous}\n${line}`) === Bun.markdown.html(previous)
+}
+
+/**
+ * Follows code fences down a file; `inside(line)` is true for every line of
+ * one, delimiters included. A fence closes only on a bare run of its own
+ * character at least as long as the one that opened it, so a longer fence
+ * can hold a shorter one.
+ */
+function trackFences() {
+  let open = ''
+  return {
+    get open() {
+      return open !== ''
+    },
+    inside(line: string): boolean {
+      const [, run = '', info = ''] = /^\s*(`{3,}|~{3,})(.*)$/.exec(line) ?? []
+      if (open) {
+        if (run[0] === open[0] && run.length >= open.length && info.trim() === '') open = ''
+        return true
+      }
+      // A backtick after the opening run makes it inline code.
+      if (run === '' || (run[0] === '`' && info.includes('`'))) return false
+      open = run
+      return true
+    },
+  }
+}
 
 /** Frontmatter can only carry these; anything else is slide content. */
 const knownMetaKeys = new Set([
@@ -45,6 +94,7 @@ const knownMetaKeys = new Set([
   'title',
   'act',
   'transition',
+  'backdrop',
   'deep',
   'badge',
   'notes',
@@ -59,14 +109,14 @@ interface RawSlide {
 function splitSlides(source: string): RawSlide[] {
   const lines = source.replaceAll('\r\n', '\n').split('\n')
   const slides: RawSlide[] = []
+  const fences = trackFences()
   let index = 0
-  let insideFence = false
 
   const isDivider = (line: string | undefined) => line?.trim() === '---'
 
   // A frontmatter block is consecutive lines of known `key: value` pairs,
   // `- item` entries, or blanks, closed by a divider. An unknown key means
-  // the `---` was a plain slide separator and what follows is markdown —
+  // the `---` was a plain slide separator and what follows is markdown;
   // otherwise a paragraph starting "warning: ..." would silently eat the
   // slide.
   const frontmatterAhead = (): boolean => {
@@ -108,9 +158,8 @@ function splitSlides(source: string): RawSlide[] {
 
   while (index < lines.length) {
     const line = lines[index] ?? ''
-    if (fenceLine.test(line.trim())) insideFence = !insideFence
     // A divider inside a code fence is content, not a slide boundary.
-    if (!insideFence && isDivider(line)) {
+    if (!fences.inside(line) && isDivider(line)) {
       flush()
       index += 1
       if (frontmatterAhead()) meta = readBlockUntilDivider()
@@ -120,6 +169,11 @@ function splitSlides(source: string): RawSlide[] {
     index += 1
   }
   flush()
+  if (fences.open) {
+    console.warn(
+      `[prezzer] slide ${slides.length}: a code fence never closes, so the rest of the file is inside it`
+    )
+  }
 
   return slides.filter((slide) => slide.meta !== '' || slide.body !== '')
 }
@@ -127,19 +181,36 @@ function splitSlides(source: string): RawSlide[] {
 /** Split a slide body into beat chunks, ignoring markers inside fences. */
 function splitBeats(body: string): string[] {
   const chunks: string[] = []
+  const references: string[] = []
+  const fences = trackFences()
   let current: string[] = []
-  let insideFence = false
   for (const line of body.split('\n')) {
-    if (fenceLine.test(line.trim())) insideFence = !insideFence
-    if (!insideFence && beatMarkerLine.test(line.trim())) {
+    const fenced = fences.inside(line)
+    if (!fenced && beatMarkerLine.test(line.trim())) {
       chunks.push(current.join('\n'))
       current = []
       continue
     }
+    if (!fenced && definesLink(line, current.at(-1) ?? '')) references.push(line)
     current.push(line)
   }
   chunks.push(current.join('\n'))
-  return chunks.map((chunk) => chunk.trim()).filter((chunk) => chunk !== '')
+  // Chunks render one by one, so each needs the slide's link definitions.
+  return chunks
+    .map((chunk) => chunk.trim())
+    .filter((chunk) => chunk !== '')
+    .map((chunk) => {
+      const own = new Set(chunk.split('\n'))
+      const missing = references.filter((line) => !own.has(line))
+      return missing.length > 0 ? `${chunk}\n\n${missing.join('\n')}` : chunk
+    })
+}
+
+/** Quotes around a value are YAML syntax, not part of it. */
+function unquote(value: string): string {
+  if (/^"(?:\\.|[^"\\])*"$/.test(value)) return value.slice(1, -1).replace(/\\(["\\])/g, '$1')
+  if (/^'(?:''|[^'])*'$/.test(value)) return value.slice(1, -1).replaceAll("''", "'")
+  return value
 }
 
 function parseMeta(meta: string): Record<string, string | string[]> {
@@ -153,27 +224,57 @@ function parseMeta(meta: string): Record<string, string | string[]> {
     if (value === '') {
       const items: string[] = []
       while (index + 1 < lines.length && /^\s*-\s+/.test(lines[index + 1] ?? '')) {
-        items.push((lines[index + 1] ?? '').replace(/^\s*-\s+/, '').trim())
+        items.push(unquote((lines[index + 1] ?? '').replace(/^\s*-\s+/, '').trim()))
         index += 1
       }
       if (items.length > 0) data[key] = items
     } else {
-      data[key] = value
+      data[key] = unquote(value)
     }
   }
   return data
 }
 
+const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" }
+
+const decodeEntities = (html: string) =>
+  html.replace(/&(amp|lt|gt|quot|#39);/g, (_, name: string) => entities[name] ?? '')
+
+/** Colors fenced code while the deck builds, in the markup `CodeBlock` renders. */
+function highlightCode(html: string): string {
+  return html.replace(
+    /<pre><code(?: class="language-([^"]*)")?>([\s\S]*?)<\/code><\/pre>/g,
+    (block, language: string | undefined, code: string) => {
+      // A fence escapes everything, so tags or other entities mean the author
+      // wrote this block as HTML and marked it up on purpose.
+      if (/<|&(?!(?:amp|lt|gt|quot|#39);)/.test(code)) return block
+      const lines = highlight(decodeEntities(code), language).map((tokens) => {
+        const spans = tokens.map(
+          ({ kind, text }) => `<span data-token="${kind}">${Bun.escapeHTML(text)}</span>`
+        )
+        return `<span class="prezzer-code-line">${spans.join('')}\n</span>`
+      })
+      return `<pre class="prezzer-code" style="--prezzer-code-lines:${lines.length}"><code>${lines.join('')}</code></pre>`
+    }
+  )
+}
+
 function firstHeading(body: string): string | undefined {
-  const match = /^#{1,3}\s+(.+)$/m.exec(body)
-  return match?.[1]?.replace(/[*_`]/g, '').trim()
+  const fences = trackFences()
+  const heading = body
+    .split('\n')
+    .find((line) => !fences.inside(line) && /^ {0,3}#{1,3}\s+\S/.test(line))
+  if (heading === undefined) return undefined
+  // Rendered and then stripped, so the title reads as the slide shows it:
+  // no emphasis marks or link targets, and snake_case left whole.
+  return decodeEntities(Bun.markdown.html(heading).replace(/<[^>]*>/g, '')).trim()
 }
 
 /** Parse a whole `.md` deck file into serializable slide data. */
 export function parseMarkdownDeck(source: string): MarkdownSlideData[] {
   return splitSlides(source).map((raw, position) => {
     const meta = parseMeta(raw.meta)
-    const chunks = splitBeats(raw.body).map((chunk) => Bun.markdown.html(chunk))
+    const chunks = splitBeats(raw.body).map((chunk) => highlightCode(Bun.markdown.html(chunk)))
     if (chunks.length === 0) chunks.push('')
 
     const transition =
@@ -183,7 +284,17 @@ export function parseMarkdownDeck(source: string): MarkdownSlideData[] {
         : undefined
     if (typeof meta.transition === 'string' && transition === undefined) {
       console.warn(
-        `[prezzer] slide ${position + 1}: unknown transition "${meta.transition}" — using the default`
+        `[prezzer] slide ${position + 1}: unknown transition "${meta.transition}", using the default`
+      )
+    }
+
+    let backdrop: BackdropKind | true | undefined
+    if (meta.backdrop === 'true') backdrop = true
+    else if (typeof meta.backdrop === 'string' && Object.hasOwn(backdropNames, meta.backdrop)) {
+      backdrop = meta.backdrop as BackdropKind
+    } else if (meta.backdrop !== undefined && meta.backdrop !== 'false') {
+      console.warn(
+        `[prezzer] slide ${position + 1}: unknown backdrop "${meta.backdrop}", use true or one of ${Object.keys(backdropNames).join(', ')}`
       )
     }
 
@@ -195,7 +306,7 @@ export function parseMarkdownDeck(source: string): MarkdownSlideData[] {
       const parsed = Number.parseInt(meta.act, 10)
       if (Number.isFinite(parsed)) actNumber = parsed
       else
-        console.warn(`[prezzer] slide ${position + 1}: act "${meta.act}" is not a number — ignored`)
+        console.warn(`[prezzer] slide ${position + 1}: act "${meta.act}" is not a number, ignored`)
     }
 
     return {
@@ -209,6 +320,7 @@ export function parseMarkdownDeck(source: string): MarkdownSlideData[] {
       // ignored because the chunks are the truth for a markdown slide.
       beats: chunks.length,
       ...(transition ? { transition } : {}),
+      ...(backdrop ? { backdrop } : {}),
       ...(meta.deep === 'true' ? { deep: true } : {}),
       ...(typeof meta.badge === 'string' ? { badge: meta.badge } : {}),
       notes,

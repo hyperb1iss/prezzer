@@ -1,4 +1,4 @@
-import { motion, useReducedMotion } from 'motion/react'
+import { motion, useReducedMotionConfig } from 'motion/react'
 import { useMemo } from 'react'
 import { useDeckTheme } from '../engine/DeckContext'
 
@@ -29,9 +29,9 @@ export function Starfield({ count = 32, className = '', palette }: StarfieldProp
   const theme = useDeckTheme()
   // MotionConfig only silences transform animation; the opacity pulse
   // and infinite drift need an explicit gate to actually go still.
-  const reduceMotion = useReducedMotion()
+  const reduceMotion = useReducedMotionConfig()
   const colors = useMemo(
-    () => palette ?? [theme.colors.neonCyan, theme.colors.electricPurple, theme.colors.coral],
+    () => palette ?? [theme.colors.secondary, theme.colors.primary, theme.colors.accent],
     [palette, theme]
   )
 
@@ -45,9 +45,9 @@ export function Starfield({ count = 32, className = '', palette }: StarfieldProp
       delay: randomFraction(index * 7 + 5) * 3,
       driftX: (randomFraction(index * 7 + 6) - 0.5) * 60,
       driftY: (randomFraction(index * 7 + 7) - 0.5) * 80,
-      color: colors[index % colors.length] ?? theme.colors.neonCyan,
+      color: colors[index % colors.length] ?? theme.colors.secondary,
     }))
-  }, [count, colors, theme.colors.neonCyan])
+  }, [count, colors, theme.colors.secondary])
 
   return (
     <div aria-hidden="true" className={`prezzer-starfield ${className}`}>

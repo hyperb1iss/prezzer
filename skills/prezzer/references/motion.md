@@ -43,7 +43,7 @@ Ready-made `Variants` for `motion.*` elements. Unless noted, animate `initial="h
 | `checkmarkPop`                     | Delayed scale pop for completion marks                                     |
 | `drawLine`                         | SVG `pathLength` draw over 1.5s                                            |
 | `drawFromCenter`                   | Accent line scaleX from center                                             |
-| `glowPulse`                        | Looping glow breath. States `idle` / `pulse`                               |
+| `glowPulse(color)`                 | Factory: looping glow breath. States `idle` / `pulse`                      |
 | `glowBloom(color, delay?)`         | Factory: glow appears after the element lands                              |
 | `scanSweep`                        | One scanline pass on slide enter                                           |
 | `crtFlicker`                       | Subtle terminal flicker. States `idle` / `flicker`                         |

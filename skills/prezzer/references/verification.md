@@ -15,7 +15,7 @@ Run the narrow gate while editing; run both before handing off.
 
 `prezzer dev [entry] [--port <n>] [--host <name>]` is the hot-reload dev server that also serves `public/`, on `127.0.0.1:1609` by default (1609 because 16:9). `--port` beats `$BUN_PORT`/`$PORT`/`$NODE_PORT`, which beat the default; `--host` exposes beyond loopback. When the default port is busy the server walks up to nine ports forward; an explicit `--port` fails instead of walking. The starter's `bun dev` script runs this.
 
-`prezzer build [entry] [--outdir <dir>] [--no-minify]` defaults to `index.html` and `dist`. `--outdir` must be inside the project and can't contain the entry. Use `--no-minify` when diagnosing what landed in the artifact. `prezzer --version` (or `-v`) prints the engine version.
+`prezzer build [entry] [--outdir <dir>] [--no-minify] [--keep-remote]` defaults to `index.html` and `dist`. `--outdir` must be inside the project and can't contain the entry. Use `--no-minify` when diagnosing what landed in the artifact. `--keep-remote` skips fetching remote stylesheets and fonts (below). `prezzer --version` (or `-v`) prints the engine version, and `--help` works with or without a command.
 
 `prezzer render [deck]` films the deck into an MP4 on a virtual clock; it needs `playwright-core` and ffmpeg, and [render.md](render.md) covers setup and timing. A short render (`prezzer render --slides 2-3 --hold 1`) doubles as a reviewable recording of transitions and widgets.
 
@@ -28,7 +28,7 @@ Open `dist/index.html` from `file://` and drive:
 - deny mode (`d`) on every slide that has a failure variant,
 - speaker notes (`n`) and the grid (`g`, click a card to jump),
 - a hash deep link (`#4.2`, where the beat suffix is 0-indexed, so that's slide four with two reveals fired; refresh, confirm resume),
-- **networking off once.** The artifact must present with zero network. If display fonts fall back to system type, that's the CDN-font tradeoff; see [theming.md](theming.md) to self-host.
+- **networking off once.** The artifact must present with zero network. The last line of the build says `works offline` when nothing it can see loads from the network; otherwise a warning names every host the file still loads from.
 
 ## Browser screenshot pass
 
@@ -47,32 +47,27 @@ content-type: text/html;charset=utf-8
 
 **Cause:** serving the entry directly (`bun index.html`) SPA-fallbacks every unmatched path to the page, and the engine's bundler plugin only covers bundler-time resolution (imports, inlining at bake). Runtime HTTP requests for rooted paths have no `public/` convention there.
 
-**Fix:** serve with `prezzer dev`. The starter's `bun dev` script already does. It wraps the same HTML entry in `Bun.serve` with hot reload and serves unmatched paths from `public/` through Bun's directory routes, which handle ETag/304 revalidation and Range requests and reject non-canonical paths (verified on Bun 1.4.0: app and HMR chunks serve, assets return correct MIME types with ETags, misses and `..` traversal 404). The directory route is wired at startup, so a `public/` created while the server runs needs one dev restart. The startup line says which mode you're in. Root-absolute CSS references like `url(/fonts/x.woff2)` resolve through `prezzer/bun-plugin` in dev too, so self-hosted fonts work the same in dev and in the artifact.
+**Fix:** serve with `prezzer dev`. The starter's `bun dev` script already does. It wraps the same HTML entry in `Bun.serve` with hot reload and serves unmatched paths from `public/` through Bun's directory routes, which handle ETag/304 revalidation and Range requests and reject non-canonical paths (verified on Bun 1.4.4 and 1.5.0: app and HMR chunks serve, assets return correct MIME types with ETags, misses and `..` traversal 404). The directory route is wired at startup, so a `public/` created while the server runs needs one dev restart. The startup line says which mode you're in. Root-absolute CSS references like `url(/fonts/x.woff2)` resolve through `prezzer/bun-plugin` in dev too, so self-hosted fonts work the same in dev and in the artifact.
 
-On the npm-published 0.1.0, which predates the dev command, add this verified `dev.ts` and run `bun dev.ts` instead; the `bunfig.toml` serve plugins still apply to the imported HTML:
+`public/` itself may be a symlink, and so may anything in it. One difference: the bake follows every link, while the dev server on Bun 1.5 returns 404 for a link inside `public/` that points outside it.
 
-```ts
-import index from "./index.html";
+## Remote stylesheets and fonts are baked in
 
-const server = Bun.serve({
-  routes: { "/": index },
-  development: { hmr: true },
-  async fetch(request) {
-    const path = new URL(request.url).pathname;
-    const asset = Bun.file(`public${path}`);
-    if (await asset.exists()) return new Response(asset);
-    return new Response("not found", { status: 404 });
-  },
-});
+`prezzer build` fetches every stylesheet the page loads from the network (a `<link rel="stylesheet">` or a CSS `@import`), then the fonts and images those stylesheets load, and writes it all into the file. A Google Fonts or Fontshare link needs nothing else to work offline. Remote `url(...)` references in the deck's own CSS are fetched the same way.
 
-console.log(`prezzer dev → ${server.url}`);
-```
+- Each font face keeps its woff2 source only. Subsets are dropped when their `unicode-range` covers no character found in the built file or in an inlined text or JSON asset; Latin and icon ranges always stay. A deck that shows other scripts typed or fetched at runtime should name a few of those characters in any string in its source, or self-host the font.
+- A variable font that arrives as one rule per weight is embedded once, with the weights merged into a range (`font-weight: 400 700`).
+- A request that fails or takes more than ten seconds never fails the build. The reference stays remote, and the build says which host did not deliver. Run the build again when the network is back.
+- An `integrity` attribute is checked before the stylesheet is used.
+- `--keep-remote` turns all of this off.
 
-Retire the fallback once the deck is on a release that ships `prezzer dev`.
+Scripts, and images or video named in JSX or markup, are not fetched. Put those in `public/`.
 
 ## Gotcha: the bake inlines only literal asset paths
 
-`prezzer build` inlines a `public/` asset by string-matching its rooted path (`/art/x.png`) against the built output. Literal paths anywhere (JSX, CSS, even a `fetch("/shots/a.json")` string) get inlined as data URIs. A runtime-constructed path (`` `/art/${id}.png` ``) never matches, is never inlined, and the artifact silently breaks offline while dev (with the fix above) keeps working. Keep asset paths literal, or build a literal-path manifest object and index into it.
+`prezzer build` inlines a `public/` asset by string-matching its rooted path (`/art/x.png`) against the built output. Literal paths anywhere (JSX, CSS, even a `fetch("/shots/a.json")` string) get inlined as data URIs. `./art/x.png` counts too, and a query or fragment is allowed (`/art/icons.svg#play`, `` `/data.json?t=${Date.now()}` ``). Only whole paths match, so `https://example.com/art/x.png` and `/art/x.png.webp` are left alone, but a slide that shows the exact path as text shows a data URI instead.
+
+A path built at runtime (`` `/art/${id}.png` `` or `` `${base}/art/x.png` ``) never matches and breaks offline while dev keeps working. The build warns about each `public/` file that nothing names. Keep asset paths literal, or build a literal-path manifest object and index into it.
 
 ## Gotcha: layout inside beats
 

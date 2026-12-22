@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useImperativeHandle, useRef, useState } from 'react'
+import { themes } from '../theme/index'
 import type { SlideDef } from '../types'
+import type { DeckWidgetHandle } from '../widgets/registry'
+import { useWidgetRegistration } from '../widgets/registry'
 import { Beat } from './Beat'
 import { Deck } from './Deck'
 import { useDenyMode } from './DeckContext'
-import type { DeckWidgetHandle } from '../widgets/registry'
-import { useWidgetRegistration } from '../widgets/registry'
 
 afterEach(() => {
   cleanup()
@@ -53,6 +54,22 @@ function BeatState() {
   return (
     <Beat at={1}>
       <button type="button">revealed action</button>
+    </Beat>
+  )
+}
+
+function UnreachableAtTwo() {
+  return (
+    <Beat at={2}>
+      <p>unreachable at two</p>
+    </Beat>
+  )
+}
+
+function UnreachableAtThree() {
+  return (
+    <Beat at={3}>
+      <p>unreachable at three</p>
     </Beat>
   )
 }
@@ -119,9 +136,12 @@ describe('Deck', () => {
     // Mid-exit, the deck is already on slide two; the first slide's reveal
     // must not collapse back to its first beat on the way out.
     expect(window.location.hash).toBe('#2')
-    const leaving = screen.getByRole('region', { name: 'first' })
-    const action = within(leaving).getByRole('button', { hidden: true, name: 'revealed action' })
-    expect(action.closest('[inert]')).toBeNull()
+    // Motion marks the whole leaving slide inert, so look for a hidden beat
+    // inside it rather than any inert ancestor.
+    const action = screen.getByRole('button', { hidden: true, name: 'revealed action' })
+    const leaving = action.closest('section')
+    expect(leaving?.getAttribute('aria-label')).toBe('first')
+    expect(leaving?.querySelectorAll('[inert]').length).toBe(0)
   })
 
   test('renders an actionable empty state', () => {
@@ -129,10 +149,15 @@ describe('Deck', () => {
     expect(screen.getByText('add your first slide to begin')).toBeTruthy()
   })
 
-  // Overlay exits take several seconds under happy-dom (AnimatePresence
-  // exit completion, not real animation time), so overlay-closing tests
-  // carry explicit timeouts and generous waitFor windows.
-  const overlayExit = { timeout: 8000 }
+  // Compares booleans on purpose: handing a mounted element to a failing
+  // expect() makes bun format the whole happy-dom graph, which costs about
+  // three seconds per waitFor poll.
+  const dialogIsOpen = (label?: string) =>
+    [...document.querySelectorAll('[role="dialog"]')].some(
+      (dialog) =>
+        label === undefined ||
+        document.getElementById(dialog.getAttribute('aria-labelledby') ?? '')?.textContent === label
+    )
 
   test('opens the shortcut help overlay on ? and closes it on escape', async () => {
     render(<Deck slides={deckWith(EmptySlide)} showProgressRail={false} />)
@@ -141,8 +166,8 @@ describe('Deck', () => {
     expect(screen.getByRole('dialog', { name: 'keyboard' })).toBeTruthy()
 
     fireEvent.keyDown(window, { key: 'Escape' })
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), overlayExit)
-  }, 15000)
+    await waitFor(() => expect(dialogIsOpen()).toBe(false))
+  })
 
   test('keeps grid and help mutually exclusive', async () => {
     render(<Deck slides={deckWith(EmptySlide)} showProgressRail={false} />)
@@ -151,22 +176,14 @@ describe('Deck', () => {
     expect(screen.getByRole('dialog', { name: 'keyboard' })).toBeTruthy()
 
     fireEvent.keyDown(window, { key: 'g' })
-    await waitFor(
-      () => expect(screen.queryByRole('dialog', { name: 'keyboard' })).toBeNull(),
-      overlayExit
-    )
+    await waitFor(() => expect(dialogIsOpen('keyboard')).toBe(false))
     expect(screen.getByRole('dialog', { name: 'Slide overview' })).toBeTruthy()
-  }, 15000)
+  })
 
   test('warns in dev when a Beat sits past the declared beat count', () => {
     const warn = spyOn(console, 'warn').mockImplementation(() => {})
     try {
-      const Overdeclared = () => (
-        <Beat at={3}>
-          <p>unreachable</p>
-        </Beat>
-      )
-      render(<Deck slides={deckWith(Overdeclared, 2)} showProgressRail={false} />)
+      render(<Deck slides={deckWith(UnreachableAtThree, 2)} showProgressRail={false} />)
       const beatWarnings = warn.mock.calls.filter((call) =>
         String(call[0]).includes('can never reveal')
       )
@@ -190,13 +207,11 @@ describe('Deck', () => {
     expect(screen.getByRole('dialog', { name: 'Slide overview' })).toBeTruthy()
 
     fireEvent.keyDown(window, { key: '?' })
-    await waitFor(() => expect(screen.getByRole('dialog', { name: 'keyboard' })).toBeTruthy(), {
-      timeout: 8000,
-    })
+    await waitFor(() => expect(dialogIsOpen('keyboard')).toBe(true))
 
     fireEvent.keyDown(window, { key: 'n' })
     expect(document.querySelector('.prezzer-speaker-notes')).toBeNull()
-  }, 15000)
+  })
 
   test('grid typeahead jumps to a typed slide number', async () => {
     render(<Deck slides={deckWith(EmptySlide)} showProgressRail={false} />)
@@ -207,11 +222,11 @@ describe('Deck', () => {
     fireEvent.keyDown(grid, { key: '2' })
     fireEvent.keyDown(grid, { key: 'Enter' })
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), overlayExit)
+    await waitFor(() => expect(dialogIsOpen()).toBe(false))
     await waitFor(() => expect(screen.getByRole('region', { name: 'second' })).toBeTruthy(), {
       timeout: 4000,
     })
-  }, 15000)
+  })
 
   test('grid arrows move focus across slide cards', () => {
     render(<Deck slides={deckWith(EmptySlide)} showProgressRail={false} />)
@@ -224,6 +239,39 @@ describe('Deck', () => {
     expect(document.activeElement).toBe(cards[1] as HTMLElement)
   })
 
+  test('grid arrows step a whole row, measured across cards', () => {
+    // Four cards to a row. A caption sits inside its positioned card, so its
+    // own offset is the same everywhere.
+    const layout = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetTop')
+    Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (!this.classList.contains('prezzer-grid-card')) return 180
+        return Math.floor([...(this.parentElement?.children ?? [])].indexOf(this) / 4) * 240
+      },
+    })
+    try {
+      const slides = Array.from({ length: 12 }, (_, index) => ({
+        id: `S${index + 1}`,
+        title: `slide number ${index + 1}`,
+        component: () => null,
+      }))
+      render(<Deck slides={slides} />)
+      fireEvent.keyDown(window, { key: 'g' })
+      const grid = screen.getByRole('dialog', { name: 'Slide overview' })
+      const focused = () => document.activeElement?.textContent
+
+      fireEvent.keyDown(grid, { key: 'ArrowDown' })
+      expect(focused()).toContain('slide number 5')
+      fireEvent.keyDown(grid, { key: 'ArrowDown' })
+      expect(focused()).toContain('slide number 9')
+      fireEvent.keyDown(grid, { key: 'ArrowUp' })
+      expect(focused()).toContain('slide number 5')
+    } finally {
+      if (layout) Object.defineProperty(HTMLElement.prototype, 'offsetTop', layout)
+    }
+  })
+
   test('grid escape still works after focus moves to a card', async () => {
     render(<Deck slides={deckWith(EmptySlide)} showProgressRail={false} />)
 
@@ -234,8 +282,8 @@ describe('Deck', () => {
     const focused = document.activeElement as HTMLElement
     fireEvent.keyDown(focused, { key: 'Escape' })
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), overlayExit)
-  }, 15000)
+    await waitFor(() => expect(dialogIsOpen()).toBe(false))
+  })
 
   test('grid leaves modified keystrokes to the browser', () => {
     render(<Deck slides={deckWith(EmptySlide)} showProgressRail={false} />)
@@ -251,25 +299,15 @@ describe('Deck', () => {
   test('beat audit re-arms when a live deck replaces the slide', async () => {
     const warn = spyOn(console, 'warn').mockImplementation(() => {})
     try {
-      const OverdeclaredA = () => (
-        <Beat at={2}>
-          <p>unreachable a</p>
-        </Beat>
-      )
-      const OverdeclaredB = () => (
-        <Beat at={3}>
-          <p>unreachable b</p>
-        </Beat>
-      )
       const { rerender } = render(
         <Deck
-          slides={[{ id: 'A', title: 'a', component: OverdeclaredA, beats: 1 }]}
+          slides={[{ id: 'A', title: 'a', component: UnreachableAtTwo, beats: 1 }]}
           showProgressRail={false}
         />
       )
       rerender(
         <Deck
-          slides={[{ id: 'B', title: 'b', component: OverdeclaredB, beats: 1 }]}
+          slides={[{ id: 'B', title: 'b', component: UnreachableAtThree, beats: 1 }]}
           showProgressRail={false}
         />
       )
@@ -337,5 +375,126 @@ describe('Deck', () => {
     rerender(<Deck slides={slides.slice(0, 1)} showProgressRail={false} />)
     await waitFor(() => expect(window.location.hash).toBe('#1'))
     expect(screen.getByRole('region', { name: 'first' })).toBeTruthy()
+  })
+
+  test('b covers the screen, and the next step only uncovers it', async () => {
+    const { container } = render(
+      <Deck
+        slides={[
+          { id: 'S1', title: 'one', component: ImperativeWidget },
+          { id: 'S2', title: 'two', component: () => null },
+        ]}
+      />
+    )
+    const covered = () => container.querySelector('.prezzer-blackout') !== null
+
+    fireEvent.keyDown(window, { key: 'b' })
+    expect(covered()).toBe(true)
+    expect(screen.getByText('Screen covered')).toBeTruthy()
+
+    fireEvent.keyDown(window, { key: ' ' })
+    await waitFor(() => expect(covered()).toBe(false))
+    expect(screen.getByText('widget idle')).toBeTruthy()
+    expect(window.location.hash).toBe('#1')
+
+    fireEvent.keyDown(window, { key: ' ' })
+    expect(screen.getByText('widget started')).toBeTruthy()
+
+    fireEvent.keyDown(window, { key: '.' })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(covered()).toBe(false))
+  })
+
+  test('covering the screen closes the grid, and g cannot open one behind the cover', async () => {
+    const { container } = render(
+      <Deck slides={[{ id: 'S1', title: 'one', component: () => null }]} />
+    )
+    const covered = () => container.querySelector('.prezzer-blackout') !== null
+
+    fireEvent.keyDown(window, { key: 'b' })
+    fireEvent.keyDown(window, { key: 'g' })
+    fireEvent.keyDown(window, { key: '?' })
+    expect(screen.queryAllByRole('dialog')).toHaveLength(0)
+    fireEvent.keyDown(window, { key: 'b' })
+    await waitFor(() => expect(covered()).toBe(false))
+    expect(screen.queryAllByRole('dialog')).toHaveLength(0)
+  })
+
+  test('a slide theme restyles the deck while it is on screen', async () => {
+    const { container } = render(
+      <Deck
+        theme={themes.noir}
+        slides={[
+          { id: 'S1', title: 'one', component: () => null },
+          { id: 'S2', title: 'two', theme: themes.signal, component: () => null },
+        ]}
+      />
+    )
+    const ground = () =>
+      container
+        .querySelector<HTMLElement>('.slide-viewport')
+        ?.style.getPropertyValue('--prezzer-color-background')
+    expect(ground()).toBe(themes.noir.colors.background)
+    fireEvent.keyDown(window, { key: ' ' })
+    await waitFor(() => expect(ground()).toBe(themes.signal.colors.background))
+  })
+
+  test('a slide that throws costs one slide, not the deck', async () => {
+    const reported: unknown[] = []
+    const report = spyOn(globalThis, 'reportError').mockImplementation((error) => {
+      reported.push(error)
+    })
+    const log = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      render(
+        <Deck
+          slides={[
+            {
+              id: 'S1',
+              title: 'broken',
+              component: () => {
+                throw new Error('no such chart')
+              },
+            },
+            { id: 'S2', title: 'fine', component: () => <p>still here</p> },
+          ]}
+        />
+      )
+      expect(screen.getByText('no such chart')).toBeTruthy()
+      expect(reported).toHaveLength(1)
+      fireEvent.keyDown(window, { key: ' ' })
+      expect(await screen.findByText('still here')).toBeTruthy()
+    } finally {
+      report.mockRestore()
+      log.mockRestore()
+    }
+  })
+
+  test('the rail and grid keep slides whose act was never declared', () => {
+    const { container } = render(
+      <Deck
+        acts={[{ number: 1, title: 'opening' }]}
+        slides={[1, 2, 3].map((act) => ({
+          id: `S${act}`,
+          title: `slide ${act}`,
+          act,
+          component: () => null,
+        }))}
+      />
+    )
+    expect(container.querySelectorAll('.prezzer-progress-step')).toHaveLength(3)
+    fireEvent.keyDown(window, { key: 'g' })
+    expect(screen.getByText('act 3')).toBeTruthy()
+    expect(container.querySelectorAll('.prezzer-grid-card')).toHaveLength(3)
+  })
+
+  test('repeated speaker notes all show', () => {
+    render(
+      <Deck
+        slides={[{ id: 'S1', title: 'one', notes: ['pause', 'pause'], component: () => null }]}
+      />
+    )
+    fireEvent.keyDown(window, { key: 'n' })
+    expect(screen.getAllByText('pause')).toHaveLength(2)
   })
 })

@@ -166,7 +166,8 @@ export function openVideoSink(options: VideoOptions): FrameSink {
     async write(frame) {
       if (failure || child.exitCode !== null) throw await describe()
       if (!stdin.write(frame)) {
-        await Promise.race([once(stdin, 'drain'), closed])
+        // ffmpeg dying here breaks the pipe, and its own stderr says why.
+        await Promise.race([once(stdin, 'drain').catch(() => undefined), closed])
         if (failure || child.exitCode !== null) throw await describe()
       }
     },
@@ -178,8 +179,8 @@ export function openVideoSink(options: VideoOptions): FrameSink {
         await discard()
         throw error
       }
-      finished = true
       await rename(partial, options.out)
+      finished = true
     },
     async abort() {
       if (!finished) await discard()
@@ -197,8 +198,9 @@ export async function openFrameDirectory(directory: string): Promise<FrameSink> 
   return {
     async write(frame) {
       const path = join(directory, `frame-${String(written.length).padStart(6, '0')}.png`)
-      await writeFile(path, frame)
+      // Listed first, so an abort also removes a frame cut short.
       written.push(path)
+      await writeFile(path, frame)
     },
     async close() {},
     async abort() {

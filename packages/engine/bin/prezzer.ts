@@ -1,9 +1,11 @@
 #!/usr/bin/env bun
 
-import { lstat, mkdir, mkdtemp, readdir, realpath, rm } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, realpath, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import tailwind from 'bun-plugin-tailwind'
+import { inlinePublicAssets } from '../bake/public-assets'
+import { inlineRemoteStyles, type RemoteFailure, remoteHosts } from '../bake/remote-styles'
 import prezzerPlugin, { bundlerResolvedAssets } from '../bun-plugin'
 import { version } from '../package.json'
 
@@ -30,11 +32,12 @@ ${cyan}Commands${reset}
 
 ${cyan}Options${reset}
   dev
-    --port <number>  port to listen on ${muted}(default: $PORT or 1609 — 16:9, like the canvas)${reset}
+    --port <number>  port to listen on ${muted}(default: $PORT or 1609, for 16:9)${reset}
     --host <name>    bind address ${muted}(default: 127.0.0.1; 0.0.0.0 exposes to your network)${reset}
   build
     --outdir <dir>   output directory ${muted}(default: dist)${reset}
     --no-minify      keep readable output while diagnosing builds
+    --keep-remote    leave remote fonts and stylesheets on the network
   render [deck]      a source entry is baked first; a built .html renders as-is
     --out <file>     MP4 path ${muted}(default: beside the built deck)${reset}
     --frames <dir>   write a PNG sequence instead of an MP4
@@ -46,6 +49,7 @@ ${cyan}Options${reset}
     --crf <n>        H.264 quality, lower is better ${muted}(default: 18)${reset}
     --workers <n>    parallel capture pages ${muted}(default: a quarter of the cores, up to 4)${reset}
     --channel <name> browser channel such as chrome ${muted}(default: Playwright's Chromium)${reset}
+  -h, --help         print this help
   -v, --version      print the engine version
 
 ${cyan}Examples${reset}
@@ -69,72 +73,17 @@ function fail(message: string): never {
   process.exit(1)
 }
 
-async function collectFiles(directory: string): Promise<string[]> {
-  try {
-    const entries = await readdir(directory, { withFileTypes: true })
-    const files = await Promise.all(
-      entries.map((entry) => {
-        const path = resolve(directory, entry.name)
-        return entry.isDirectory() ? collectFiles(path) : [path]
-      })
-    )
-    return files.flat()
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
-    throw error
-  }
+function warn(message: string) {
+  console.warn(`${yellow}⚠${reset} ${muted}${message}${reset}`)
 }
 
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
-async function inlinePublicAssets(html: string): Promise<{ html: string; unreferenced: string[] }> {
-  const publicRoot = resolve('public')
-  const files = await collectFiles(publicRoot)
-  const unreferenced: string[] = []
-  const replacements = new Map<string, string>()
-
-  for (const path of files) {
-    const assetPath = `/${relative(publicRoot, path).replaceAll('\\', '/')}`
-    const tokens = new Set([assetPath, encodeURI(assetPath)])
-    const matched = [...tokens].filter((token) => html.includes(token))
-    if (matched.length === 0) {
-      const hidden = basename(path).startsWith('.')
-      if (!bundlerResolvedAssets.has(path) && !hidden) unreferenced.push(assetPath)
-      continue
-    }
-
-    const file = Bun.file(path)
-    const dataUri = `data:${file.type || 'application/octet-stream'};base64,${(
-      await file.bytes()
-    ).toBase64()}`
-    for (const token of matched) replacements.set(token, dataUri)
-  }
-
-  if (replacements.size > 0) {
-    // One pass, longest token first: /a.png must never rewrite the middle
-    // of /a.png.license, and inserted base64 must never be rescanned. A
-    // query suffix would corrupt a data URI, so it is consumed with the path.
-    const alternation = [...replacements.keys()]
-      .sort((a, b) => b.length - a.length)
-      .map((token) => escapeRegExp(token))
-      .join('|')
-    html = html.replace(
-      new RegExp(`(${alternation})(\\?[\\w.%=&~-]*)?`, 'g'),
-      (_match, token: string) => replacements.get(token) as string
-    )
-  }
-
-  return { html, unreferenced }
-}
-
-/** remote stylesheets, scripts, or CSS-loaded assets that keep the artifact network-dependent */
-function hasRemoteReferences(html: string): boolean {
-  if (/url\(\s*["']?https?:\/\//i.test(html)) return true
-  if (/<script[^>]*\ssrc\s*=\s*["']https?:\/\//i.test(html)) return true
-  const links = html.matchAll(/<link\b[^>]*>/gi)
-  return [...links].some(
-    (tag) => /rel\s*=\s*["']?stylesheet/i.test(tag[0]) && /href\s*=\s*["']https?:\/\//i.test(tag[0])
-  )
+/** One line per host, since a host that is down fails every file it serves. */
+function summarize(failures: RemoteFailure[]): string[] {
+  const byHost = Map.groupBy(failures, ({ url }) => new URL(url).host)
+  return [...byHost].map(([host, [first, ...rest]]) => {
+    const what = rest.length === 0 ? first?.url : `${rest.length + 1} files from ${host}`
+    return `could not fetch ${what} (${first?.reason}); left on the network`
+  })
 }
 
 function isWithin(parent: string, child: string) {
@@ -164,7 +113,7 @@ async function canonicalize(path: string): Promise<string> {
 
 async function dev(args: string[]) {
   let entry = 'index.html'
-  // 1609 — 16:9, like the canvas
+  // 1609, for 16:9, like the canvas
   const envPort = Number(process.env.BUN_PORT ?? process.env.PORT ?? process.env.NODE_PORT)
   let port = Number.isInteger(envPort) && envPort > 0 ? envPort : 1609
   let hostname = '127.0.0.1'
@@ -203,10 +152,10 @@ async function dev(args: string[]) {
   // directory route rejects non-canonical paths, so public/ is served
   // with ETag/304/Range handling and no traversal surface. Bun opens the
   // directory eagerly, so a deck without public/ skips the route and
-  // 404s asset paths instead — a hand-rolled fallback would give up the
+  // 404s asset paths instead: a hand-rolled fallback would give up the
   // route's symlink confinement and Range semantics.
   const publicRoot = resolve('public')
-  const hasPublicDirectory = await lstat(publicRoot)
+  const hasPublicDirectory = await stat(publicRoot)
     .then((stats) => stats.isDirectory())
     .catch(() => false)
 
@@ -239,14 +188,14 @@ async function dev(args: string[]) {
   if (!server) {
     fail(
       portSet
-        ? `port ${port} is already in use — stop the other server or pick another --port`
-        : `ports ${port}–${port + attempts.length - 1} are all in use`
+        ? `port ${port} is already in use; stop the other server or pick another --port`
+        : `ports ${port} to ${port + attempts.length - 1} are all in use`
     )
   }
 
   const assetNote = hasPublicDirectory
     ? 'public/ served'
-    : 'no public/ yet — restart dev after creating it'
+    : 'no public/ yet, restart dev after creating it'
   console.log(
     `${purple}prezzer${reset} ${muted}dev${reset} ${cyan}${entry}${reset} ${muted}→${reset} ${cyan}${server.url}${reset} ${muted}· hot reload on · ${assetNote}${reset}`
   )
@@ -256,15 +205,20 @@ async function build(args: string[]) {
   let entry = 'index.html'
   let outdir = 'dist'
   let minify = true
+  let keepRemote = false
   let entrySet = false
 
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index]
     if (argument === '--outdir') {
-      outdir = args[index + 1] ?? fail('--outdir needs a directory')
+      const value = args[index + 1]
+      if (!value || value.startsWith('-')) fail('--outdir needs a directory')
+      outdir = value
       index += 1
     } else if (argument === '--no-minify') {
       minify = false
+    } else if (argument === '--keep-remote') {
+      keepRemote = true
     } else if (argument?.startsWith('-')) {
       fail(`unknown option: ${argument}`)
     } else if (!entrySet && argument) {
@@ -275,7 +229,7 @@ async function build(args: string[]) {
     }
   }
 
-  if (!(await bake({ entry, outdir, minify }))) process.exitCode = 1
+  if (!(await bake({ entry, outdir, minify, keepRemote }))) process.exitCode = 1
 }
 
 /** Bakes `entry` into one HTML file; resolves to its path, or null after printing the failure. */
@@ -283,10 +237,12 @@ async function bake({
   entry,
   outdir,
   minify,
+  keepRemote = false,
 }: {
   entry: string
   outdir: string
   minify: boolean
+  keepRemote?: boolean
 }): Promise<string | null> {
   const projectRoot = await realpath('.')
   const entryPath = resolve(entry)
@@ -340,26 +296,39 @@ async function bake({
       return null
     }
 
-    const { html, unreferenced } = await inlinePublicAssets(await standalone.text())
+    const assets = await inlinePublicAssets(
+      await standalone.text(),
+      resolve('public'),
+      bundlerResolvedAssets
+    )
+    const styles = keepRemote ? null : await inlineRemoteStyles(assets.html, assets)
+    const html = styles?.html ?? assets.html
     await mkdir(outputDirectory, { recursive: true })
     const bytes = await Bun.write(outputPath, html)
 
-    for (const assetPath of unreferenced) {
-      console.warn(
-        `${yellow}⚠${reset} ${muted}public${assetPath} never appears literally in the output — not inlined; runtime-built paths break offline${reset}`
+    for (const assetPath of assets.unreferenced) {
+      warn(
+        `public${assetPath} never appears literally in the output, so it is not inlined; a path built at runtime breaks offline`
       )
     }
+    if (styles && styles.files > 0) {
+      console.log(
+        `${muted}baked in ${styles.files} remote file${styles.files === 1 ? '' : 's'} (${formatSize(styles.bytes)}) from ${styles.hosts.join(', ')}${reset}`
+      )
+    }
+    for (const failure of summarize(styles?.failures ?? [])) warn(failure)
 
-    const remote = hasRemoteReferences(html)
-    if (remote) {
-      console.warn(
-        `${yellow}⚠${reset} ${muted}the artifact still loads remote stylesheets, scripts, or fonts — offline shows fallbacks; self-host to bake full fidelity${reset}`
+    const remote = remoteHosts(html)
+    if (remote.length > 0) {
+      warn(
+        `the artifact still loads from ${remote.join(', ')}, so offline shows fallbacks; put those files in public/ to bake them in`
       )
     }
 
     const elapsed = formatDuration(performance.now() - startedAt)
     const displayPath = relative(process.cwd(), outputPath) || outputPath
-    const tagline = remote ? 'one file, network fallbacks noted above' : 'one file, works offline'
+    const tagline =
+      remote.length > 0 ? 'one file, network fallbacks noted above' : 'one file, works offline'
     console.log(
       `${green}✓${reset} ${cyan}${displayPath}${reset} ${muted}·${reset} ${coral}${formatSize(bytes)}${reset} ${muted}·${reset} ${coral}${elapsed}${reset} ${muted}· ${tagline}${reset}`
     )
@@ -371,7 +340,8 @@ async function bake({
 
 const [command, ...args] = Bun.argv.slice(2)
 
-if (!command || command === 'help' || command === '--help' || command === '-h') {
+const wantsHelp = [command, ...args].some((argument) => argument === '--help' || argument === '-h')
+if (!command || command === 'help' || wantsHelp) {
   printHelp()
 } else if (command === '--version' || command === '-v' || command === 'version') {
   console.log(version)

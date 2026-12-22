@@ -49,6 +49,8 @@
   },
   "files": [
     "dist",
+    "bake",
+    "!bake/*.test.ts",
     "bin",
     "bun-plugin.ts",
     "markdown-loader.ts",

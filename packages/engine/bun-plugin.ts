@@ -1,8 +1,10 @@
+import { dirname, relative, resolve, sep } from 'node:path'
 import type { BunPlugin } from 'bun'
-import { dirname, relative, resolve } from 'node:path'
 import { parseMarkdownDeck } from './markdown-loader'
 
 const peerDependency = /^(?:motion|react|react-dom)(?:\/.*)?$/
+
+const inInstallCache = (path: string) => path.replaceAll('\\', '/').includes('/install/cache/')
 
 // The emitted markdown module must import the runtime factory from wherever
 // it actually lives. Package resolution comes first so a deck's markdown
@@ -14,7 +16,7 @@ const peerDependency = /^(?:motion|react|react-dom)(?:\/.*)?$/
 async function resolveMarkdownRuntime(importerDirectory: string): Promise<string> {
   try {
     const resolved = Bun.resolveSync('prezzer/markdown', importerDirectory)
-    if (!resolved.includes('/install/cache/') && (await Bun.file(resolved).exists())) {
+    if (!inInstallCache(resolved) && (await Bun.file(resolved).exists())) {
       return resolved
     }
   } catch {
@@ -24,12 +26,12 @@ async function resolveMarkdownRuntime(importerDirectory: string): Promise<string
     return Bun.resolveSync('./src/markdown/index.tsx', import.meta.dir)
   } catch {
     throw new Error(
-      '[prezzer] cannot locate the markdown runtime (prezzer/markdown) — install prezzer in the deck project'
+      '[prezzer] cannot locate the markdown runtime (prezzer/markdown); install prezzer in the deck project'
     )
   }
 }
 
-/** public/ files the bundler resolved itself; the bake consults this to skip warnings */
+/** public/ files the bundler resolved itself, NFC-normalized; the bake skips warning about them */
 export const bundlerResolvedAssets = new Set<string>()
 
 const prezzerPlugin: BunPlugin = {
@@ -41,7 +43,7 @@ const prezzerPlugin: BunPlugin = {
         // A hit in Bun's global install cache means the deck itself does
         // not have the package; a cache path cannot resolve its own
         // transitive imports, so let importer-relative resolution run.
-        if (resolved.includes('/install/cache/')) return undefined
+        if (inInstallCache(resolved)) return undefined
         return { path: resolved }
       } catch {
         return undefined
@@ -49,14 +51,16 @@ const prezzerPlugin: BunPlugin = {
     })
 
     // Root-absolute references like url(/fonts/x.woff2) point into public/,
-    // which the bundler cannot resolve on its own — in dev that fails the
+    // which the bundler cannot resolve on its own: in dev that fails the
     // whole page, in the bake it fails the build. Real on-disk absolute
     // paths pass through untouched.
-    builder.onResolve({ filter: /^\// }, async ({ path }) => {
-      if (await Bun.file(path).exists()) return undefined
-      const projectPath = path.startsWith(process.cwd())
-        ? relative(process.cwd(), path)
-        : path.slice(1)
+    builder.onResolve({ filter: /^\// }, async ({ path: reference }) => {
+      const suffixAt = reference.search(/[?#]/)
+      const path = suffixAt === -1 ? reference : reference.slice(0, suffixAt)
+      const suffix = suffixAt === -1 ? '' : reference.slice(suffixAt)
+      if (await Bun.file(path).exists()) return suffix ? { path } : undefined
+      const root = process.cwd()
+      const projectPath = path.startsWith(root + sep) ? relative(root, path) : path.slice(1)
       const candidates = [projectPath]
       try {
         const decoded = decodeURIComponent(projectPath)
@@ -67,7 +71,11 @@ const prezzerPlugin: BunPlugin = {
       for (const candidate of candidates) {
         const publicPath = resolve('public', candidate)
         if (await Bun.file(publicPath).exists()) {
-          bundlerResolvedAssets.add(publicPath)
+          // A query or fragment (an SVG sprite's #icon) only survives when the
+          // reference stays a URL: dev serves it and the bake inlines it.
+          if (suffix)
+            return { path: `/${projectPath.replaceAll(sep, '/')}${suffix}`, external: true }
+          bundlerResolvedAssets.add(publicPath.normalize('NFC'))
           return { path: publicPath }
         }
       }

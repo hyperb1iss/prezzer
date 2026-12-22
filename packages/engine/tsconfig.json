@@ -3,6 +3,13 @@
   "compilerOptions": {
     "jsx": "react-jsx"
   },
-  "include": ["src/**/*", "bin/**/*.ts", "render/**/*.ts", "build.ts", "bun-plugin.ts"],
+  "include": [
+    "src/**/*",
+    "bake/**/*.ts",
+    "bin/**/*.ts",
+    "render/**/*.ts",
+    "build.ts",
+    "bun-plugin.ts"
+  ],
   "exclude": ["dist"]
 }

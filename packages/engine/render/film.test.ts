@@ -130,6 +130,102 @@ describe.skipIf(!ready)('film runtime', () => {
     await page.context().close()
   })
 
+  test('leaves embedded pages on real time', async () => {
+    const { page, film } = await open()
+    await page.evaluate(async () => {
+      const frame = document.createElement('iframe')
+      frame.srcdoc = '<script>setTimeout(() => { document.title = "ran" }, 10)</script>'
+      const loaded = new Promise((resolve) => frame.addEventListener('load', resolve))
+      document.body.append(frame)
+      await loaded
+    })
+    await film.advance(0, false)
+    // Polled from here, because polling inside the page would run on film time.
+    const title = () =>
+      page.evaluate(() => document.querySelector('iframe')?.contentDocument?.title ?? '')
+    for (let attempt = 0; attempt < 40 && (await title()) === ''; attempt += 1) await Bun.sleep(50)
+    expect(await title()).toBe('ran')
+    await page.context().close()
+  })
+
+  test('never waits on a lazy image that is hidden', async () => {
+    const { page, film } = await open()
+    await page.evaluate(() => {
+      const image = new Image()
+      image.loading = 'lazy'
+      image.style.display = 'none'
+      image.src = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>')}`
+      document.body.append(image)
+    })
+    const startedAt = performance.now()
+    await film.advance(0, true)
+    expect(performance.now() - startedAt).toBeLessThan(5000)
+    await page.context().close()
+  })
+
+  test('honors a frame callback cancelled by an earlier one in the same frame', async () => {
+    const { page, film } = await open()
+    await page.evaluate(() => {
+      const probe = window as unknown as Probe
+      let second = 0
+      requestAnimationFrame(() => cancelAnimationFrame(second))
+      second = requestAnimationFrame(() => {
+        probe.cancelledRan = true
+      })
+      requestAnimationFrame(() => {
+        probe.lastRan = true
+      })
+    })
+    await film.advance(16, false)
+    const seen = await page.evaluate(() => {
+      const probe = window as unknown as Probe
+      return { cancelled: probe.cancelledRan ?? false, last: probe.lastRan ?? false }
+    })
+    expect(seen).toEqual({ cancelled: false, last: true })
+    await page.context().close()
+  })
+
+  test('wraps the time of looping media and stops the rest at its end', async () => {
+    const { page, film } = await open()
+    // One second of 8 kHz silence as a WAV file.
+    const wav = new DataView(new ArrayBuffer(44 + 8000))
+    const text = (at: number, value: string) =>
+      [...value].forEach((letter, index) => void wav.setUint8(at + index, letter.charCodeAt(0)))
+    text(0, 'RIFF')
+    wav.setUint32(4, 36 + 8000, true)
+    text(8, 'WAVEfmt ')
+    wav.setUint32(16, 16, true)
+    wav.setUint16(20, 1, true)
+    wav.setUint16(22, 1, true)
+    wav.setUint32(24, 8000, true)
+    wav.setUint32(28, 8000, true)
+    wav.setUint16(32, 1, true)
+    wav.setUint16(34, 8, true)
+    text(36, 'data')
+    wav.setUint32(40, 8000, true)
+    new Uint8Array(wav.buffer, 44).fill(128)
+    const source = `data:audio/wav;base64,${new Uint8Array(wav.buffer).toBase64()}`
+    await page.evaluate(async (src) => {
+      for (const id of ['looping', 'once']) {
+        const audio = document.createElement('audio')
+        audio.id = id
+        audio.loop = id === 'looping'
+        const ready = new Promise((resolve) => audio.addEventListener('loadedmetadata', resolve))
+        audio.src = src
+        document.body.append(audio)
+        await ready
+        await audio.play()
+      }
+    }, source)
+    await film.advance(2250, false)
+    const times = await page.evaluate(() =>
+      [...document.querySelectorAll('audio')].map((audio) => audio.currentTime)
+    )
+    expect(times[0]).toBeCloseTo(0.25)
+    expect(times[1]).toBeCloseTo(1)
+    await page.context().close()
+  })
+
   test('serves film time through Date, including Date subclasses', async () => {
     const { page, film } = await open()
     await film.advance(250, false)

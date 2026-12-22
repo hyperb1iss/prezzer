@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  assertPositions,
   clampSlideRange,
   frameStep,
   framesFor,
@@ -36,6 +37,25 @@ describe('clampSlideRange', () => {
 
   test('refuses a range that starts past the last slide', () => {
     expect(() => clampSlideRange({ first: 8, last: null }, 7)).toThrow('past the end')
+  })
+})
+
+describe('assertPositions', () => {
+  const check = (file: Parameters<typeof resolveTimeline>[0]) =>
+    assertPositions(resolveTimeline(file), [1, 3])
+
+  test('accepts every slide and beat the deck has', () => {
+    expect(() =>
+      check({ holds: { '1': 2, '1.0': 2, '2.2': 1 }, widgets: { '2': 4 } })
+    ).not.toThrow()
+  })
+
+  test('names the entry that points past the deck', () => {
+    expect(() => check({ holds: { '3': 2 } })).toThrow('holds key "3" is not a slide')
+    expect(() => check({ holds: { '0': 2 } })).toThrow('holds key "0" is not a slide')
+    expect(() => check({ widgets: { '2.3': 2 } })).toThrow(
+      'widgets key "2.3" is past the end of slide 2, whose last beat is 2.2'
+    )
   })
 })
 

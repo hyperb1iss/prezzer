@@ -157,6 +157,29 @@ export function widgetHoldFor(timeline: Timeline, slide: number, beat: number): 
   return timeline.widgets[`${slide}.${beat}`] ?? timeline.widgets[`${slide}`]
 }
 
+/** Rejects timing for slides and beats the deck does not have, which would otherwise be ignored. */
+export function assertPositions(timeline: Timeline, beats: number[]): void {
+  for (const [label, entries] of Object.entries({
+    holds: timeline.holds,
+    widgets: timeline.widgets,
+  })) {
+    for (const key of Object.keys(entries)) {
+      const position = parsePosition(key)
+      const count = beats[(position?.slide ?? 0) - 1]
+      if (!position || count === undefined) {
+        throw new TimelineError(
+          `${label} key "${key}" is not a slide of this ${beats.length}-slide deck`
+        )
+      }
+      if (position.beat >= count) {
+        throw new TimelineError(
+          `${label} key "${key}" is past the end of slide ${position.slide}, whose last beat is ${position.slide}.${count - 1}`
+        )
+      }
+    }
+  }
+}
+
 /**
  * Film time of frame `index` in whole milliseconds. Rounding the absolute
  * time (not each step) keeps a 30 fps film at exactly 1000 ms per 30 frames.

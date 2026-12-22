@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   type FrameSink,
+  openFrameDirectory,
   openVideoSink,
   orderedSink,
   partialPath,
@@ -152,6 +153,49 @@ describe.skipIf(!hasFfmpeg)('openVideoSink output safety', () => {
     await sink.abort()
     expect(await readFile(out, 'utf8')).toBe(previous)
     expect(await leftovers()).toEqual([])
+  })
+})
+
+describe('a sink that fails', () => {
+  let scratch = ''
+  const path = process.env.PATH
+
+  beforeAll(async () => {
+    scratch = await mkdtemp(join(tmpdir(), 'prezzer-sink-test-'))
+  })
+
+  afterAll(async () => {
+    process.env.PATH = path
+    if (scratch) await rm(scratch, { recursive: true, force: true })
+  })
+
+  test('reports what ffmpeg said when it dies while a frame is still being written', async () => {
+    const bin = join(scratch, 'bin')
+    await mkdir(bin)
+    await writeFile(join(bin, 'ffmpeg'), '#!/bin/sh\necho "Unknown encoder libx264" >&2\nexit 1\n')
+    await chmod(join(bin, 'ffmpeg'), 0o755)
+    process.env.PATH = `${bin}:${path}`
+    const sink = openVideoSink({ out: join(scratch, 'talk.mp4'), fps: 30 })
+    process.env.PATH = path
+    // Far more than a pipe holds, so the write has to wait for a drain.
+    const failure = await sink.write(new Uint8Array(8 * 1024 * 1024)).then(
+      () => sink.close().catch((error: unknown) => error),
+      (error: unknown) => error
+    )
+    expect(String(failure)).toContain('Unknown encoder libx264')
+    await sink.abort()
+  })
+
+  test('an aborted frame sequence removes the frame it could not finish', async () => {
+    const directory = join(scratch, 'frames')
+    const sink = await openFrameDirectory(directory)
+    await sink.write(frame(0))
+    // Stands in for a write cut short: the file exists and the write rejects.
+    await writeFile(join(directory, 'frame-000001.png'), 'half a frame')
+    await chmod(join(directory, 'frame-000001.png'), 0o444)
+    await expect(sink.write(frame(1))).rejects.toThrow()
+    await sink.abort()
+    expect(await readdir(directory)).toEqual([])
   })
 })
 

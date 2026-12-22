@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -77,6 +77,17 @@ function changedShare(a: Uint8Array, b: Uint8Array, threshold: number): number {
   return changed / (a.length / 3)
 }
 
+/**
+ * Settles before asserting. `expect(promise).rejects` waits on a nested event
+ * loop in Bun, which starves the browser's pipe and turns a second into 30.
+ */
+async function failure(render: Promise<unknown>): Promise<string> {
+  return render.then(
+    () => 'it did not fail',
+    (error: Error) => error.message
+  )
+}
+
 describe.skipIf(!ready)('prezzer render', () => {
   let scratch = ''
 
@@ -149,6 +160,25 @@ describe.skipIf(!ready)('prezzer render', () => {
     }
   }, 120_000)
 
+  test('gives a widget on the last slide its exact duration, then ends the film', async () => {
+    const browser = await launchBrowser()
+    try {
+      const url = pathToFileURL(deck).href
+      const shape = await probeDeck(browser, url)
+      const last = shape.beats.length
+      const timeline = resolveTimeline(
+        parseTimelineFile({ fps: 15, scale: 0.5, hold: 0.4, slides: last, widgets: { [last]: 2 } })
+      )
+      const plan = await planRender(browser, url, shape, timeline)
+      // Its beats play out, one press claims the widget, and nothing follows.
+      const beats = shape.beats.at(-1) ?? 1
+      expect(plan.presses.length).toBe(beats)
+      expect(plan.frames).toBe(beats * 6 + 2 * 15)
+    } finally {
+      await browser.close()
+    }
+  }, 120_000)
+
   test('an interrupted render leaves the previous output and no partial file', async () => {
     const timeline = resolveTimeline({ fps: 15, scale: 0.5, hold: 1, slides: '1' })
     const out = join(scratch, 'interrupted.mp4')
@@ -165,51 +195,99 @@ describe.skipIf(!ready)('prezzer render', () => {
         if (phase === 'film' && frame === 5) interrupt.abort()
       },
     })
-    await expect(render).rejects.toThrow('interrupted')
+    expect(await failure(render)).toContain('interrupted')
     expect(await readFile(out, 'utf8')).toBe('the last good render')
     expect((await readdir(scratch)).filter((name) => name.includes('partial'))).toEqual([])
   }, 120_000)
 
-  test('a second signal during cleanup cannot leave a partial file behind', async () => {
-    const out = join(scratch, 'twice.mp4')
-    await writeFile(out, 'the last good render')
-    const cli = Bun.spawn(
-      [
-        'bun',
-        join(engineRoot, 'bin/prezzer.ts'),
-        'render',
-        deck,
-        ...['--slides', '1', '--hold', '2', '--fps', '15', '--scale', '0.5', '--workers', '1'],
-        ...['--out', out],
-      ],
-      { stdout: 'ignore', stderr: 'pipe' }
-    )
-    // Off a terminal, progress arrives as plain lines; wait for filming.
-    let log = ''
-    for await (const chunk of cli.stderr) {
-      log += new TextDecoder().decode(chunk)
-      if (/prezzer filming \d+\//.test(log)) break
-    }
-    // An impatient double Ctrl+C, or GNU timeout, sends the signal twice.
-    cli.kill('SIGINT')
-    cli.kill('SIGINT')
-    // A hung render must fail this test, never outlive it.
-    const watchdog = setTimeout(() => cli.kill('SIGKILL'), 60_000)
-    const code = await cli.exited
-    clearTimeout(watchdog)
-    expect(code).toBe(130)
-    expect(await readFile(out, 'utf8')).toBe('the last good render')
-    expect((await readdir(scratch)).filter((name) => name.includes('partial'))).toEqual([])
-  }, 120_000)
+  // An impatient double Ctrl+C, or GNU timeout, sends the signal twice; a
+  // closed terminal sends SIGHUP.
+  test.each(['SIGINT', 'SIGHUP'] as const)(
+    '%s, sent twice, leaves no partial file behind',
+    async (signal) => {
+      const out = join(scratch, `${signal}.mp4`)
+      await writeFile(out, 'the last good render')
+      const cli = Bun.spawn(
+        [
+          'bun',
+          join(engineRoot, 'bin/prezzer.ts'),
+          'render',
+          deck,
+          ...['--slides', '1', '--hold', '2', '--fps', '15', '--scale', '0.5', '--workers', '1'],
+          ...['--out', out],
+        ],
+        { stdout: 'ignore', stderr: 'pipe' }
+      )
+      // Off a terminal, progress arrives as plain lines; wait for filming.
+      let log = ''
+      for await (const chunk of cli.stderr) {
+        log += new TextDecoder().decode(chunk)
+        if (/prezzer filming \d+\//.test(log)) break
+      }
+      cli.kill(signal)
+      cli.kill(signal)
+      // A hung render must fail this test, never outlive it.
+      const watchdog = setTimeout(() => cli.kill('SIGKILL'), 60_000)
+      const code = await cli.exited
+      clearTimeout(watchdog)
+      expect(code).toBe(130)
+      expect(await readFile(out, 'utf8')).toBe('the last good render')
+      expect((await readdir(scratch)).filter((name) => name.includes('partial'))).toEqual([])
+    },
+    120_000
+  )
 
   test('refuses a frame directory that already holds files', async () => {
     const timeline = resolveTimeline({ fps: 15, scale: 0.5, hold: 1, slides: '1' })
     const frames = join(scratch, 'stale')
     await rm(frames, { recursive: true, force: true })
     await Bun.write(join(frames, 'frame-000099.png'), 'stale')
-    await expect(renderDeck({ file: deck, timeline, frames, workers: 1 })).rejects.toThrow(
+    expect(await failure(renderDeck({ file: deck, timeline, frames, workers: 1 }))).toContain(
       'not empty'
     )
+  })
+
+  test('fails on a slide that throws instead of filming its error card', async () => {
+    const project = join(scratch, 'crashing')
+    const from = (name: string) => JSON.stringify(Bun.resolveSync(name, engineRoot))
+    await Bun.write(
+      join(project, 'index.html'),
+      '<!doctype html><div id="root"></div><script type="module" src="./main.ts"></script>'
+    )
+    await Bun.write(
+      join(project, 'main.ts'),
+      `import { createElement } from ${from('react')}
+import { createRoot } from ${from('react-dom/client')}
+import { Deck } from ${JSON.stringify(join(engineRoot, 'dist/index.js'))}
+const slides = [
+  { id: 'S1', title: 'fine', component: () => 'fine' },
+  { id: 'S2', title: 'broken', component: () => { throw new Error('no such chart') } },
+]
+createRoot(document.getElementById('root')).render(createElement(Deck, { slides }))
+`
+    )
+    const bake = spawnSync('bun', [join(engineRoot, 'bin/prezzer.ts'), 'build'], {
+      cwd: project,
+      encoding: 'utf8',
+    })
+    expect(bake.stderr).toBe('')
+    const timeline = resolveTimeline({ fps: 10, scale: 0.25, hold: 1 })
+    const out = join(scratch, 'crashing.mp4')
+    expect(
+      await failure(
+        renderDeck({ file: join(project, 'dist/index.html'), timeline, out, workers: 1 })
+      )
+    ).toContain('slide 2 could not render: no such chart')
+    expect(existsSync(out)).toBe(false)
+  }, 60_000)
+
+  test('refuses an output no encode could be written to, before filming', async () => {
+    const timeline = resolveTimeline({ fps: 15, scale: 0.5, hold: 1, slides: '1' })
+    const attempt = (out: string) => renderDeck({ file: deck, timeline, out, workers: 1 })
+    expect(await failure(attempt(join(scratch, 'talk')))).toContain('needs a video extension')
+    expect(await failure(attempt(join(scratch, 'talk.webm')))).toContain('needs a video extension')
+    await mkdir(join(scratch, 'folder.mp4'), { recursive: true })
+    expect(await failure(attempt(join(scratch, 'folder.mp4')))).toContain('is a directory')
   })
 
   test('writes an H.264 MP4 tagged bt709 in-stream', async () => {

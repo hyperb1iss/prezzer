@@ -56,6 +56,10 @@ interface FilmRuntime {
  * Playwright serializes it by source.
  */
 function filmRuntime({ seed, epoch }: { seed: number; epoch: number }) {
+  // Init scripts also run in every iframe, where nothing would ever tick this
+  // clock and the frame's page would freeze. Embedded pages keep real time.
+  if (window !== window.top) return
+
   // Local time is base + (film time - start) * rate, unless held (paused).
   type Track = { base: number; start: number; rate: number; held: number | null; done: boolean }
   type MediaTrack = { playing: boolean; anchorFilm: number; anchorMedia: number; ended: boolean }
@@ -146,6 +150,7 @@ function filmRuntime({ seed, epoch }: { seed: number; epoch: number }) {
   fake.cancelIdleCallback = clear
 
   let frames = new Map<number, FrameRequestCallback>()
+  let firing = new Map<number, FrameRequestCallback>()
   let nextFrame = 1
   fake.requestAnimationFrame = (callback: FrameRequestCallback) => {
     const id = nextFrame
@@ -156,6 +161,8 @@ function filmRuntime({ seed, epoch }: { seed: number; epoch: number }) {
   }
   fake.cancelAnimationFrame = (id: number) => {
     frames.delete(id)
+    // A callback may cancel one still to run in the same frame.
+    firing.delete(id)
   }
 
   performance.now = () => clock
@@ -382,7 +389,10 @@ function filmRuntime({ seed, epoch }: { seed: number; epoch: number }) {
   }
   const mediaPosition = (element: HTMLMediaElement, entry: MediaTrack, at: number) => {
     if (!entry.playing) return entry.anchorMedia
-    return entry.anchorMedia + ((at - entry.anchorFilm) / 1000) * element.playbackRate
+    const time = entry.anchorMedia + ((at - entry.anchorFilm) / 1000) * element.playbackRate
+    const { duration } = element
+    if (!Number.isFinite(duration) || duration <= 0) return time
+    return element.loop ? time % duration : Math.min(time, duration)
   }
 
   // Playback is simulated: the element stays natively paused and every step
@@ -535,19 +545,12 @@ function filmRuntime({ seed, epoch }: { seed: number; epoch: number }) {
     }
     const duration = element.duration
     let target = mediaPosition(element, entry, at)
-    if (Number.isFinite(duration) && duration > 0) {
-      if (element.loop) {
-        target %= duration
-      } else if (target >= duration) {
-        target = duration
-        if (entry.playing) {
-          entry.playing = false
-          entry.anchorMedia = duration
-          entry.ended = true
-          fire(element, 'pause')
-          fire(element, 'ended')
-        }
-      }
+    if (entry.playing && !element.loop && duration > 0 && target >= duration) {
+      entry.playing = false
+      entry.anchorMedia = duration
+      entry.ended = true
+      fire(element, 'pause')
+      fire(element, 'ended')
     }
     // The page hears time pass once per frame, identically in every worker.
     if (entry.playing) fire(element, 'timeupdate')
@@ -657,17 +660,15 @@ function filmRuntime({ seed, epoch }: { seed: number; epoch: number }) {
     if (document.fonts.status === 'loading') await settle(document.fonts.ready, 10000)
     const images = [...document.images].filter((image) => !decoded.has(image) && image.src)
     if (images.length === 0) return 0
-    await settle(
-      Promise.all(
-        images.map((image) =>
-          image
-            .decode()
-            .catch(() => undefined)
-            .then(() => decoded.add(image))
-        )
-      ),
-      10000
-    )
+    // Marked before the wait: an image that never settles costs one timeout,
+    // not one on every pass over the page.
+    for (const image of images) {
+      decoded.add(image)
+      // A lazy image off screen or hidden never starts loading by itself, so
+      // its decode would never settle.
+      if (image.loading === 'lazy') image.loading = 'eager'
+    }
+    await settle(Promise.all(images.map((image) => image.decode().catch(() => undefined))), 10000)
     return images.length
   }
 
@@ -750,9 +751,9 @@ function filmRuntime({ seed, epoch }: { seed: number; epoch: number }) {
       const target = clock + Math.max(0, ms)
       await fireTimers(target)
       clock = target
-      const batch = frames
+      firing = frames
       frames = new Map()
-      for (const callback of batch.values()) {
+      for (const callback of firing.values()) {
         try {
           callback(clock)
         } catch (error) {

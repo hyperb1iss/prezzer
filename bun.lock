@@ -68,7 +68,7 @@
     },
     "packages/create-prezzer": {
       "name": "create-prezzer",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "bin": {
         "create-prezzer": "bin/create-prezzer.js",
       },
@@ -79,7 +79,7 @@
     },
     "packages/engine": {
       "name": "prezzer",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "bin": {
         "prezzer": "bin/prezzer.js",
       },

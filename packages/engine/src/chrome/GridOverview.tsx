@@ -45,7 +45,7 @@ export function GridOverview({ onClose }: GridOverviewProps) {
   }
 
   const focusedIndex = () => {
-    const active = cardRefs.current.findIndex((card) => card === document.activeElement)
+    const active = cardRefs.current.indexOf(document.activeElement as HTMLButtonElement | null)
     return active === -1 ? slideIndex : active
   }
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useImperativeHandle, useRef, useState } from 'react'
 import type { SlideDef } from '../types'
 import { Beat } from './Beat'
@@ -53,6 +53,22 @@ function BeatState() {
   return (
     <Beat at={1}>
       <button type="button">revealed action</button>
+    </Beat>
+  )
+}
+
+function UnreachableAtTwo() {
+  return (
+    <Beat at={2}>
+      <p>unreachable at two</p>
+    </Beat>
+  )
+}
+
+function UnreachableAtThree() {
+  return (
+    <Beat at={3}>
+      <p>unreachable at three</p>
     </Beat>
   )
 }
@@ -119,9 +135,12 @@ describe('Deck', () => {
     // Mid-exit, the deck is already on slide two; the first slide's reveal
     // must not collapse back to its first beat on the way out.
     expect(window.location.hash).toBe('#2')
-    const leaving = screen.getByRole('region', { name: 'first' })
-    const action = within(leaving).getByRole('button', { hidden: true, name: 'revealed action' })
-    expect(action.closest('[inert]')).toBeNull()
+    // Motion marks the whole leaving slide inert, so look for a hidden beat
+    // inside it rather than any inert ancestor.
+    const action = screen.getByRole('button', { hidden: true, name: 'revealed action' })
+    const leaving = action.closest('section')
+    expect(leaving?.getAttribute('aria-label')).toBe('first')
+    expect(leaving?.querySelectorAll('[inert]').length).toBe(0)
   })
 
   test('renders an actionable empty state', () => {
@@ -129,10 +148,15 @@ describe('Deck', () => {
     expect(screen.getByText('add your first slide to begin')).toBeTruthy()
   })
 
-  // Overlay exits take several seconds under happy-dom (AnimatePresence
-  // exit completion, not real animation time), so overlay-closing tests
-  // carry explicit timeouts and generous waitFor windows.
-  const overlayExit = { timeout: 8000 }
+  // Compares booleans on purpose: handing a mounted element to a failing
+  // expect() makes bun format the whole happy-dom graph, which costs about
+  // three seconds per waitFor poll.
+  const dialogIsOpen = (label?: string) =>
+    [...document.querySelectorAll('[role="dialog"]')].some(
+      (dialog) =>
+        label === undefined ||
+        document.getElementById(dialog.getAttribute('aria-labelledby') ?? '')?.textContent === label
+    )
 
   test('opens the shortcut help overlay on ? and closes it on escape', async () => {
     render(<Deck slides={deckWith(EmptySlide)} showProgressRail={false} />)
@@ -141,8 +165,8 @@ describe('Deck', () => {
     expect(screen.getByRole('dialog', { name: 'keyboard' })).toBeTruthy()
 
     fireEvent.keyDown(window, { key: 'Escape' })
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), overlayExit)
-  }, 15000)
+    await waitFor(() => expect(dialogIsOpen()).toBe(false))
+  })
 
   test('keeps grid and help mutually exclusive', async () => {
     render(<Deck slides={deckWith(EmptySlide)} showProgressRail={false} />)
@@ -151,22 +175,14 @@ describe('Deck', () => {
     expect(screen.getByRole('dialog', { name: 'keyboard' })).toBeTruthy()
 
     fireEvent.keyDown(window, { key: 'g' })
-    await waitFor(
-      () => expect(screen.queryByRole('dialog', { name: 'keyboard' })).toBeNull(),
-      overlayExit
-    )
+    await waitFor(() => expect(dialogIsOpen('keyboard')).toBe(false))
     expect(screen.getByRole('dialog', { name: 'Slide overview' })).toBeTruthy()
-  }, 15000)
+  })
 
   test('warns in dev when a Beat sits past the declared beat count', () => {
     const warn = spyOn(console, 'warn').mockImplementation(() => {})
     try {
-      const Overdeclared = () => (
-        <Beat at={3}>
-          <p>unreachable</p>
-        </Beat>
-      )
-      render(<Deck slides={deckWith(Overdeclared, 2)} showProgressRail={false} />)
+      render(<Deck slides={deckWith(UnreachableAtThree, 2)} showProgressRail={false} />)
       const beatWarnings = warn.mock.calls.filter((call) =>
         String(call[0]).includes('can never reveal')
       )
@@ -190,13 +206,11 @@ describe('Deck', () => {
     expect(screen.getByRole('dialog', { name: 'Slide overview' })).toBeTruthy()
 
     fireEvent.keyDown(window, { key: '?' })
-    await waitFor(() => expect(screen.getByRole('dialog', { name: 'keyboard' })).toBeTruthy(), {
-      timeout: 8000,
-    })
+    await waitFor(() => expect(dialogIsOpen('keyboard')).toBe(true))
 
     fireEvent.keyDown(window, { key: 'n' })
     expect(document.querySelector('.prezzer-speaker-notes')).toBeNull()
-  }, 15000)
+  })
 
   test('grid typeahead jumps to a typed slide number', async () => {
     render(<Deck slides={deckWith(EmptySlide)} showProgressRail={false} />)
@@ -207,11 +221,11 @@ describe('Deck', () => {
     fireEvent.keyDown(grid, { key: '2' })
     fireEvent.keyDown(grid, { key: 'Enter' })
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), overlayExit)
+    await waitFor(() => expect(dialogIsOpen()).toBe(false))
     await waitFor(() => expect(screen.getByRole('region', { name: 'second' })).toBeTruthy(), {
       timeout: 4000,
     })
-  }, 15000)
+  })
 
   test('grid arrows move focus across slide cards', () => {
     render(<Deck slides={deckWith(EmptySlide)} showProgressRail={false} />)
@@ -234,8 +248,8 @@ describe('Deck', () => {
     const focused = document.activeElement as HTMLElement
     fireEvent.keyDown(focused, { key: 'Escape' })
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), overlayExit)
-  }, 15000)
+    await waitFor(() => expect(dialogIsOpen()).toBe(false))
+  })
 
   test('grid leaves modified keystrokes to the browser', () => {
     render(<Deck slides={deckWith(EmptySlide)} showProgressRail={false} />)
@@ -251,25 +265,15 @@ describe('Deck', () => {
   test('beat audit re-arms when a live deck replaces the slide', async () => {
     const warn = spyOn(console, 'warn').mockImplementation(() => {})
     try {
-      const OverdeclaredA = () => (
-        <Beat at={2}>
-          <p>unreachable a</p>
-        </Beat>
-      )
-      const OverdeclaredB = () => (
-        <Beat at={3}>
-          <p>unreachable b</p>
-        </Beat>
-      )
       const { rerender } = render(
         <Deck
-          slides={[{ id: 'A', title: 'a', component: OverdeclaredA, beats: 1 }]}
+          slides={[{ id: 'A', title: 'a', component: UnreachableAtTwo, beats: 1 }]}
           showProgressRail={false}
         />
       )
       rerender(
         <Deck
-          slides={[{ id: 'B', title: 'b', component: OverdeclaredB, beats: 1 }]}
+          slides={[{ id: 'B', title: 'b', component: UnreachableAtThree, beats: 1 }]}
           showProgressRail={false}
         />
       )

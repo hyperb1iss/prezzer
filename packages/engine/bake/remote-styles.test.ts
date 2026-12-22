@@ -78,6 +78,8 @@ describe('remoteHosts', () => {
 
 describe('inlineRemoteStyles', () => {
   const evil = '.a::after{content:"</style><script>alert(1)</script>"}'
+  // How a woff2 file starts: its signature, then the TrueType version.
+  const font = new Uint8Array([0x77, 0x4f, 0x46, 0x32, 0, 1, 0, 0])
   let NativeResponse: typeof Response
   const server = Bun.serve({
     port: 0,
@@ -86,9 +88,12 @@ describe('inlineRemoteStyles', () => {
       const { pathname } = new URL(request.url)
       if (pathname === '/slow.css') await Bun.sleep(2000)
       if (pathname === '/404.css') return new NativeResponse('', { status: 404 })
-      const type = pathname === '/portal.css' ? 'text/html' : 'text/css'
+      const page = { headers: { 'content-type': 'text/html; charset=utf-8' } }
+      if (pathname === '/font.woff2') return new NativeResponse(font, page)
+      if (pathname === '/portal.css' || pathname === '/portal.woff2')
+        return new NativeResponse('<!doctype html><title>sign in</title>', page)
       const body = pathname === '/nested.css' ? '@import "deeper/evil.css";' : evil
-      return new NativeResponse(body, { headers: { 'content-type': type } })
+      return new NativeResponse(body, { headers: { 'content-type': 'text/css' } })
     },
   })
   beforeAll(async () => {
@@ -132,6 +137,21 @@ describe('inlineRemoteStyles', () => {
     expect(html).toStartWith('<style>@media screen{.a::after')
     expect(html).toEndWith('body { margin: 0 }</style>')
     expect(html).not.toContain('display=swap')
+  })
+
+  test('embeds a font served as a web page, and still refuses a real page', async () => {
+    const face = (file: string) =>
+      `<style>@font-face{font-family:A;src:url("http://127.0.0.1:${server.port}/${file}")}</style>`
+    const [mislabelled, portal] = await Promise.all([
+      bake(face('font.woff2')),
+      bake(face('portal.woff2')),
+    ])
+    expect(mislabelled.failures).toEqual([])
+    expect(mislabelled.html).toContain(`;base64,${font.toBase64()}`)
+    expect(mislabelled.html).not.toContain('text/html')
+    expect(portal.failures.map((failure) => failure.reason)).toEqual([
+      'it answered with a web page',
+    ])
   })
 
   test('applies the async loading idioms and drops the preload behind them', async () => {

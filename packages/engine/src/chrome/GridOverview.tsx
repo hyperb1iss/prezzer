@@ -65,17 +65,12 @@ export function GridOverview({ onClose, previews = true }: GridOverviewProps) {
   }
 
   // The grid is auto-fit CSS; the row length only exists in layout, so
-  // count how many cards share the first card's top edge.
+  // count how many cards share the first card's top edge. The refs hold
+  // caption buttons, whose own offset is relative to their card.
   const columnCount = () => {
-    const cards = cardRefs.current.filter((card): card is HTMLButtonElement => card !== null)
-    const first = cards[0]
-    if (!first) return 1
-    let count = 0
-    for (const card of cards) {
-      if (card.offsetTop !== first.offsetTop) break
-      count += 1
-    }
-    return Math.max(1, count)
+    const tops = cardRefs.current.flatMap((button) => button?.parentElement?.offsetTop ?? [])
+    const nextRow = tops.findIndex((top) => top !== tops[0])
+    return Math.max(1, nextRow === -1 ? tops.length : nextRow)
   }
 
   const focusedIndex = () => {

@@ -239,6 +239,39 @@ describe('Deck', () => {
     expect(document.activeElement).toBe(cards[1] as HTMLElement)
   })
 
+  test('grid arrows step a whole row, measured across cards', () => {
+    // Four cards to a row. A caption sits inside its positioned card, so its
+    // own offset is the same everywhere.
+    const layout = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetTop')
+    Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (!this.classList.contains('prezzer-grid-card')) return 180
+        return Math.floor([...(this.parentElement?.children ?? [])].indexOf(this) / 4) * 240
+      },
+    })
+    try {
+      const slides = Array.from({ length: 12 }, (_, index) => ({
+        id: `S${index + 1}`,
+        title: `slide number ${index + 1}`,
+        component: () => null,
+      }))
+      render(<Deck slides={slides} />)
+      fireEvent.keyDown(window, { key: 'g' })
+      const grid = screen.getByRole('dialog', { name: 'Slide overview' })
+      const focused = () => document.activeElement?.textContent
+
+      fireEvent.keyDown(grid, { key: 'ArrowDown' })
+      expect(focused()).toContain('slide number 5')
+      fireEvent.keyDown(grid, { key: 'ArrowDown' })
+      expect(focused()).toContain('slide number 9')
+      fireEvent.keyDown(grid, { key: 'ArrowUp' })
+      expect(focused()).toContain('slide number 5')
+    } finally {
+      if (layout) Object.defineProperty(HTMLElement.prototype, 'offsetTop', layout)
+    }
+  })
+
   test('grid escape still works after focus moves to a card', async () => {
     render(<Deck slides={deckWith(EmptySlide)} showProgressRail={false} />)
 
@@ -370,6 +403,21 @@ describe('Deck', () => {
     fireEvent.keyDown(window, { key: '.' })
     fireEvent.keyDown(window, { key: 'Escape' })
     await waitFor(() => expect(covered()).toBe(false))
+  })
+
+  test('covering the screen closes the grid, and g cannot open one behind the cover', async () => {
+    const { container } = render(
+      <Deck slides={[{ id: 'S1', title: 'one', component: () => null }]} />
+    )
+    const covered = () => container.querySelector('.prezzer-blackout') !== null
+
+    fireEvent.keyDown(window, { key: 'b' })
+    fireEvent.keyDown(window, { key: 'g' })
+    fireEvent.keyDown(window, { key: '?' })
+    expect(screen.queryAllByRole('dialog')).toHaveLength(0)
+    fireEvent.keyDown(window, { key: 'b' })
+    await waitFor(() => expect(covered()).toBe(false))
+    expect(screen.queryAllByRole('dialog')).toHaveLength(0)
   })
 
   test('a slide theme restyles the deck while it is on screen', async () => {

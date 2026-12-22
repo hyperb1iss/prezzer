@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useImperativeHandle, useRef, useState } from 'react'
 import type { SlideDef } from '../types'
 import type { DeckWidgetHandle } from '../widgets/registry'
 import { useWidgetRegistration } from '../widgets/registry'
 import { Deck } from './Deck'
+import { useBeat, useDenyMode } from './DeckContext'
 import { PresenterView } from './PresenterView'
 import type { PresenterMessage } from './presenterBridge'
 
@@ -29,6 +30,24 @@ function setOpener(opener: FakeWindow | null) {
   Object.defineProperty(window, 'opener', { value: opener, configurable: true })
 }
 
+/** Delivers a position from the audience window. */
+function syncFrom(
+  audience: FakeWindow,
+  { slideIndex, beat, denyMode = false }: { slideIndex: number; beat: number; denyMode?: boolean }
+) {
+  window.dispatchEvent(
+    new MessageEvent('message', {
+      data: {
+        prezzer: 'state',
+        nav: { slideIndex, beat, direction: 1 },
+        denyMode,
+        blackout: false,
+      } satisfies PresenterMessage,
+      source: audience as never,
+    })
+  )
+}
+
 afterEach(() => {
   cleanup()
   setOpener(null)
@@ -37,6 +56,18 @@ afterEach(() => {
 
 function NoteSlide() {
   return <p>slide body</p>
+}
+
+function Outcome() {
+  return (
+    <p>
+      {useDenyMode() ? 'denied' : 'allowed'} at {useBeat()}
+    </p>
+  )
+}
+
+function Broken(): never {
+  throw new Error('no such chart')
 }
 
 const slides: SlideDef[] = [
@@ -127,6 +158,68 @@ describe('PresenterView', () => {
       })
     )
     await waitFor(() => expect(screen.getByText('next: closing')).toBeTruthy())
+  })
+
+  test('previews the next beat in deny mode while deny mode is on', async () => {
+    const audience = fakeWindow()
+    setOpener(audience)
+    render(<PresenterView slides={[{ id: 'S1', title: 'one', beats: 3, component: Outcome }]} />)
+    syncFrom(audience, { slideIndex: 0, beat: 0, denyMode: true })
+    await waitFor(() => expect(screen.queryByText('denied at 0') !== null).toBe(true))
+    expect(screen.queryAllByText('denied at 1')).toHaveLength(1)
+  })
+
+  test('a crashed slide leaves the previews of later slides alone', async () => {
+    const report = spyOn(globalThis, 'reportError').mockImplementation(() => {})
+    const log = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const audience = fakeWindow()
+      setOpener(audience)
+      render(
+        <PresenterView
+          slides={[
+            { id: 'S1', title: 'one', component: Broken },
+            { id: 'S2', title: 'two', component: Broken },
+            { id: 'S3', title: 'three', component: () => <p>third</p> },
+            { id: 'S4', title: 'four', component: () => <p>fourth</p> },
+          ]}
+        />
+      )
+      expect(screen.getAllByText('no such chart')).toHaveLength(2)
+      syncFrom(audience, { slideIndex: 2, beat: 0 })
+      await waitFor(() => expect(screen.queryByText('third') !== null).toBe(true))
+      expect(screen.queryAllByText('fourth')).toHaveLength(1)
+      expect(screen.queryAllByText('no such chart')).toHaveLength(0)
+    } finally {
+      report.mockRestore()
+      log.mockRestore()
+    }
+  })
+
+  test('previews never play media', async () => {
+    setOpener(fakeWindow())
+    const { container } = render(
+      <PresenterView
+        slides={[
+          {
+            id: 'S1',
+            title: 'one',
+            // biome-ignore lint/a11y/useMediaCaption: nothing plays here
+            component: () => <video autoPlay src="/clip.mp4" />,
+          },
+        ]}
+      />
+    )
+    const video = container.querySelector('video') as HTMLVideoElement
+    expect(video.muted).toBe(true)
+    expect(video.autoplay).toBe(false)
+    // A slide that starts it by script is stopped as well.
+    let paused = 0
+    video.pause = () => {
+      paused += 1
+    }
+    video.dispatchEvent(new Event('play'))
+    expect(paused).toBe(1)
   })
 })
 

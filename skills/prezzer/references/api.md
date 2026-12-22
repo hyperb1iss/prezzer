@@ -21,7 +21,7 @@ import { Deck } from "prezzer";
 | `extraChrome`          | `ReactNode`           | none          | Rendered outside the scaled canvas, inside the themed viewport                                                                                               |
 | `showProgressRail`     | `boolean`             | `true`        |                                                                                                                                                              |
 | `showScanlines`        | `boolean`             | `true`        | CRT texture, in themes that carry one                                                                                                                        |
-| `gridPreviews`         | `boolean`             | `true`        | Live slide previews in the grid overview; `false` lists titles only, for decks whose slides are heavy to mount                                               |
+| `gridPreviews`         | `boolean`             | `true`        | Live slide previews in the grid overview; `false` lists titles only, for decks whose slides are heavy to mount or do something when they mount               |
 
 `Deck` composes `MotionConfig reducedMotion="user"` → `DeckProvider` → `SlideWidgetProvider` → the shell (scaled canvas, keyboard and touch nav, notes and grid overlays, badge, progress rail). Compose `DeckProvider` and the pieces manually only when the shell's layout genuinely doesn't fit.
 

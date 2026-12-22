@@ -1,5 +1,5 @@
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
-import { type ReactNode, useCallback, useMemo, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
 import { GridOverview } from '../chrome/GridOverview'
 import { ProgressRail } from '../chrome/ProgressRail'
 import { RolloutBadge } from '../chrome/RolloutBadge'
@@ -67,9 +67,17 @@ function DeckShell({
     maxScale,
   })
 
-  const toggleModal = useCallback((which: 'grid' | 'help') => {
-    setModal((current) => (current === which ? null : which))
-  }, [])
+  // An open modal takes the deck keys, so one behind the cover would leave
+  // the screen black with no key to uncover it.
+  const toggleModal = useCallback(
+    (which: 'grid' | 'help') => {
+      if (!blackout) setModal((current) => (current === which ? null : which))
+    },
+    [blackout]
+  )
+  useEffect(() => {
+    if (blackout) setModal(null)
+  }, [blackout])
 
   const handleEscape = useCallback((): boolean => {
     if (blackout) {

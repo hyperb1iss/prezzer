@@ -234,6 +234,7 @@ export function PresenterView({
               }
               index={beatsLeft ? nav.slideIndex : nav.slideIndex + 1}
               beat={beatsLeft ? nav.beat + 1 : 0}
+              denyMode={beatsLeft && denyMode}
             />
             <section className="prezzer-presenter-notes" aria-label="Speaker notes">
               <ul>

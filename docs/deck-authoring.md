@@ -37,9 +37,30 @@ const slides: SlideDef[] = [
 - `beats` includes the initial state. A three-beat slide accepts two in-slide advances before moving on.
 - `notes` appear in the presenter overlay.
 - `deep` marks a slide that can be compressed when time is short.
-- `badge` displays an honest delivery status.
+- `badge` stamps a delivery status in the corner.
 
 Acts group the progress rail and color the grid overview's cards and legend. Pass explicit `ActDef[]` values when the talk needs meaningful labels and colors; otherwise Prezzer derives them from slide act numbers.
+
+## Start from a layout
+
+`prezzer/layouts` has covers, section breaks, points, cards, steps, comparisons, big numbers, highlighted code, and pictures. They follow the theme and need no CSS:
+
+```tsx
+import { Cards } from "prezzer/layouts";
+
+const Roles = () => (
+  <Cards
+    title="who does what"
+    reveal
+    items={[
+      { title: "scheduler", body: "decides where work runs" },
+      { title: "worker", body: "runs it and reports back" },
+    ]}
+  />
+);
+```
+
+`reveal` lands one item per beat after the title, so this slide declares `beats: 3`. Every layout and prop is in the [layouts reference](../skills/prezzer/references/layouts.md). Write your own component when the idea has its own shape.
 
 ## Reveal with beats
 
@@ -68,7 +89,7 @@ import slides from "./slides.md";
 <Deck slides={slides} />;
 ```
 
-Slides separate on `---` lines, each may open with a `key: value` frontmatter block (`id`, `title`, `act`, `transition`, `deep`, `badge`, `notes`; a `beats` key parses but is ignored), and `<!-- beat -->` markers split a slide into reveals. The beat count derives from the markers, so it never drifts. The plugin renders everything at build time with `Bun.markdown`; the artifact ships pre-rendered HTML styled by the theme. Markdown slides are `SlideDef[]`, so they mix freely with JSX slides in one array. Reach for JSX when a slide needs widgets, `useBeat()` scenes, or deny variants.
+Slides separate on `---` lines, each may open with a `key: value` frontmatter block (`id`, `title`, `act`, `transition`, `backdrop`, `deep`, `badge`, `notes`; a `beats` key parses but is ignored), and `<!-- beat -->` markers split a slide into reveals. The beat count derives from the markers, so it never drifts. The plugin renders everything at build time with `Bun.markdown`; the artifact ships pre-rendered HTML styled by the theme. Markdown slides are `SlideDef[]`, so they mix freely with JSX slides in one array. Reach for JSX when a slide needs widgets, `useBeat()` scenes, or deny variants.
 
 ## Add imperative widgets
 
@@ -76,42 +97,42 @@ Self-timed demos can claim the next advance before the deck moves on. Implement 
 
 ## Theme the deck
 
-Prezzer ships SilkCircuit by default. Override only what the talk needs:
+Eight themes ship with the engine: `silkCircuit` (the default), `silkDawn`, `blueprint`, `signal`, `phosphor`, `conservatory`, `riso`, and `noir`. See them all in the [live gallery](https://hyperb1iss.github.io/prezzer/gallery/), or scaffold straight into one:
 
-```tsx
-import { createTheme, Deck } from "prezzer";
-
-const theme = createTheme({
-  colors: {
-    electricPurple: "#b14cff",
-    background: "#08060f",
-  },
-});
-
-<Deck slides={slides} theme={theme} />;
+```bash
+bun create prezzer my-talk --theme noir
 ```
 
-Components read the active theme through `useDeckTheme()`. The shell also exposes every token as a `--prezzer-*` custom property for CSS.
+In a scaffolded deck, `src/theme.ts` holds the theme. Override only what the talk needs:
+
+```tsx
+import { blueprint, createTheme } from "prezzer";
+
+export const theme = createTheme(
+  { colors: { accent: "#ff7a59" }, style: { radius: 8 } },
+  blueprint,
+);
+```
+
+Components read the active theme through `useDeckTheme()`. The shell also exposes every token as a `--prezzer-*` custom property for CSS. A single slide can carry its own `theme` for one hard cut mid-talk. The [theming reference](../skills/prezzer/references/theming.md) lists every token, and the renames for decks written against 0.3.
 
 ## Fonts
 
-The starter loads Clash Display, Satoshi, and Geist Mono from font CDNs, with system fallbacks when the network is unavailable. Those `<link>` tags stay external in the built file, so a deck presented fully offline falls back to system fonts.
+A theme's typefaces load from the stylesheet links in `index.html`. `prezzer build` downloads those stylesheets and the font files they name, and embeds both, so the baked deck keeps its typography with no network. The build itself needs the network for that step.
 
-For an artifact whose typography survives airplane mode, self-host instead: download the `woff2` files into `public/fonts/`, declare them in `src/index.css`, and remove the CDN links.
+To use another web font, link its stylesheet and name the family in `createTheme`. For font files you already have, put them in `public/fonts/` and declare them in `src/index.css`:
 
 ```css
 @font-face {
-  font-family: "Clash Display";
-  src: url(/fonts/ClashDisplay-Semibold.woff2) format("woff2");
+  font-family: "House Grotesk";
+  src: url(/fonts/HouseGrotesk-Semibold.woff2) format("woff2");
   font-weight: 600;
 }
 ```
 
-`prezzer build` inlines every referenced `public/` asset as a data URI, fonts included, so the deck stays one self-contained file.
-
 ## Export a PDF
 
-Open the built artifact with `?print` appended (works from `file://` too) and print from the browser: every slide renders as one fully revealed 16:9 page sized to the design canvas. Speaker notes stay out of the pages; hand the deck itself to anyone who needs the interactive version.
+Open the built artifact with `?print` appended (works from `file://` too) and print from the browser: every slide renders as one fully revealed page sized to the design canvas. Speaker notes stay out of the pages; hand the deck itself to anyone who needs the interactive version.
 
 ## Verify what gets presented
 

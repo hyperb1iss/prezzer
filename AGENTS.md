@@ -24,10 +24,11 @@ bun test packages/engine/src/engine/Deck.test.tsx
 
 ## Layout
 
-- `packages/engine` publishes `prezzer`: the React deck shell, presenter chrome, theme tokens, motion primitives, widget registry, and the `prezzer dev` / `prezzer build` CLI (`bin/prezzer.ts`).
+- `packages/engine` publishes `prezzer`: the React deck shell, presenter chrome, theme tokens, slide layouts, motion primitives, widget registry, and the `prezzer dev` / `prezzer build` CLI (`bin/prezzer.ts`).
 - `packages/create-prezzer` publishes `create-prezzer` and owns the starter template.
 - `examples/hello` is the reference deck. It exercises the published package boundary and the complete standalone-build path.
 - `examples/demo` is the showcase deck, Prezzer presenting itself. `.github/workflows/pages.yml` bakes it and deploys `examples/demo/dist` to GitHub Pages on every push to main.
+- `examples/gallery` shows every theme across the layouts, deployed under `/gallery/`. It uses no Tailwind on purpose, so chrome that leans on a utility reset shows up here first.
 - `skills/prezzer` is the deck-authoring skill for coding agents.
 - `docs/` holds deck authoring and release guides; releases publish via GitHub OIDC trusted publishing ([docs/releasing.md](docs/releasing.md)).
 
@@ -42,7 +43,7 @@ bun test packages/engine/src/engine/Deck.test.tsx
 
 ## The skill is documentation agents execute
 
-Agents build real decks from `skills/prezzer/` verbatim, so behavior changes in the engine must update the skill references in the same change: API surface in `references/api.md`, chrome in `references/chrome.md`, motion, theming, widgets, and verification likewise. Doc drift here is a bug, not a docs chore: the skill's claims are transcribed from `packages/engine/src` and have been adversarially verified against it.
+Agents build real decks from `skills/prezzer/` verbatim, so behavior changes in the engine must update the skill references in the same change: API surface in `references/api.md`, chrome in `references/chrome.md`, layouts, motion, theming, widgets, and verification likewise. Doc drift here is a bug, not a docs chore: the skill's claims are transcribed from `packages/engine/src` and have been adversarially verified against it.
 
 ## Change shape
 

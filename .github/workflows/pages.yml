@@ -35,8 +35,12 @@ jobs:
       - name: Build packages
         run: bun run build:packages
 
-      - name: Bake the demo deck
-        run: bun run --cwd examples/demo build
+      - name: Bake the demo deck and the theme gallery
+        run: |
+          bun run --cwd examples/demo build
+          bun run --cwd examples/gallery build
+          mkdir examples/demo/dist/gallery
+          cp examples/gallery/dist/index.html examples/demo/dist/gallery/
 
       - uses: actions/configure-pages@v6
 

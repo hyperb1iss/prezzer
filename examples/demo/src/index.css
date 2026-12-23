@@ -194,18 +194,12 @@
 }
 
 .demo-wordmark {
-	margin: 22px 0 10px;
-	font-family: var(--font-display);
-	font-size: 280px;
-	font-weight: 700;
-	line-height: 1;
-	letter-spacing: -0.025em;
-	text-shadow: 0 8px 70px var(--prezzer-color-scrim);
+	margin: 34px 0 14px;
 }
 
-.demo-wordmark span {
-	color: var(--prezzer-color-primary);
-	text-shadow: var(--prezzer-glow-primary);
+.demo-wordmark img {
+	width: 1120px;
+	filter: drop-shadow(0 8px 50px var(--prezzer-color-scrim));
 }
 
 .demo-title-tagline {

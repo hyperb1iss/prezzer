@@ -13,11 +13,13 @@ Run the narrow gate while editing; run both before handing off.
 
 ## CLI
 
+Run these through the starter's scripts, or as `bunx prezzer <command>` from the deck's directory.
+
 `prezzer dev [entry] [--port <n>] [--host <name>]` is the hot-reload dev server that also serves `public/`, on `127.0.0.1:1609` by default (1609 because 16:9). `--port` beats `$BUN_PORT`/`$PORT`/`$NODE_PORT`, which beat the default; `--host` exposes beyond loopback. When the default port is busy the server walks up to nine ports forward; an explicit `--port` fails instead of walking. The starter's `bun dev` script runs this.
 
 `prezzer build [entry] [--outdir <dir>] [--no-minify] [--keep-remote]` defaults to `index.html` and `dist`. `--outdir` must be inside the project and can't contain the entry. Use `--no-minify` when diagnosing what landed in the artifact. `--keep-remote` skips fetching remote stylesheets and fonts (below). `prezzer --version` (or `-v`) prints the engine version, and `--help` works with or without a command.
 
-`prezzer render [deck]` films the deck into an MP4 on a virtual clock; it needs `playwright-core` and ffmpeg, and [render.md](render.md) covers setup and timing. A short render (`prezzer render --slides 2-3 --hold 1`) doubles as a reviewable recording of transitions and widgets.
+`prezzer render [deck]` films the deck into an MP4 on a virtual clock; it needs `playwright-core` and ffmpeg, and [render.md](render.md) covers setup and timing. A short render (`bunx prezzer render --slides 2-3 --hold 1`) doubles as a reviewable recording of transitions and widgets.
 
 ## The built-file pass
 
@@ -75,4 +77,4 @@ A path built at runtime (`` `/art/${id}.png` `` or `` `${base}/art/x.png` ``) ne
 
 ## Gotcha: positional hashes drift from outline ids
 
-`#16` is the sixteenth slide, not outline id `S16`. When an outline skips numbers, position and id diverge. Navigate and screenshot by position, and get the position from the grid or the notes header when unsure. The beat suffix is 0-indexed on top of the 1-indexed slide (`#16.2` = the notes overlay's `beat 3/N`); see [api.md](api.md).
+`#16` is the sixteenth slide, not outline id `S16`. When an outline skips numbers, position and id diverge. Navigate and screenshot by position, and get the position from the grid or the number at the bottom right when unsure. The beat suffix is 0-indexed on top of the 1-indexed slide (`#16.2` = the notes overlay's `beat 3/N`); see [api.md](api.md).

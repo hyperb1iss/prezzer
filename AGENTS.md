@@ -9,7 +9,7 @@ Prezzer is a Bun-native React presentation engine: decks are small React apps th
 ```bash
 bun install       # workspace setup: this plus Bun is the entire toolchain
 bun run check     # format, lint, typecheck, tests: the full gate
-bun run build     # build packages, then bake the reference deck
+bun run build     # build packages, then bake the three example decks
 bun dev           # serve examples/hello with hot reload (prezzer dev)
 ```
 
@@ -24,12 +24,13 @@ bun test packages/engine/src/engine/Deck.test.tsx
 
 ## Layout
 
-- `packages/engine` publishes `prezzer`: the React deck shell, presenter chrome, theme tokens, slide layouts, motion primitives, widget registry, and the `prezzer dev` / `prezzer build` CLI (`bin/prezzer.ts`).
+- `packages/engine` publishes `prezzer`: the React deck shell, presenter chrome, theme tokens, slide layouts, motion primitives, widget registry, and the `prezzer dev` / `prezzer build` / `prezzer render` CLI (`bin/prezzer.ts`).
 - `packages/create-prezzer` publishes `create-prezzer` and owns the starter template.
 - `examples/hello` is the reference deck. It exercises the published package boundary and the complete standalone-build path.
 - `examples/demo` is the showcase deck, Prezzer presenting itself. `.github/workflows/pages.yml` bakes it and deploys `examples/demo/dist` to GitHub Pages on every push to main.
 - `examples/gallery` shows every theme across the layouts, deployed under `/gallery/`. It uses no Tailwind on purpose, so chrome that leans on a utility reset shows up here first.
 - `skills/prezzer` is the deck-authoring skill for coding agents.
+- `docs/brand` holds the logo files. `generate.ts` draws all of them from the theme tokens, so change the script, never the images.
 - `docs/` holds deck authoring and release guides; releases publish via GitHub OIDC trusted publishing ([docs/releasing.md](docs/releasing.md)).
 
 ## Invariants

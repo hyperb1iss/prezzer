@@ -12,6 +12,7 @@ import {
 import { SlideArt, SlideHeader, StatRail } from 'prezzer/chrome'
 import { type DeckWidgetHandle, useWidgetRegistration } from 'prezzer/widgets'
 import { type ReactNode, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import wordmark from '../../../docs/brand/wordmark.svg'
 
 function Title() {
   return (
@@ -20,7 +21,7 @@ function Title() {
       <div className="demo-content demo-title-copy">
         <p className="demo-eyebrow">a small react app. a very big stage.</p>
         <h1 className="demo-wordmark">
-          pre<span>zz</span>er
+          <img src={wordmark} alt="prezzer" />
         </h1>
         <p className="demo-title-tagline">cinematic presentations as code</p>
         <div className="demo-title-rule" />

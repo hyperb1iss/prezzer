@@ -41,7 +41,7 @@ const slides: SlideDef[] = [
 | `Code`      | `title?`, `code`, `language?`, `focus?`, `numbered?`, `children?` | Source, with an optional aside in `children`              |
 | `Picture`   | `src`, `alt`, `title?`, `children?`, `side?`, `fit?`              | An image to one edge, or `side="full"` with words over it |
 
-Every layout with a `title` also takes `act`, `tag`, and `creeds`, passed to [`SlideHeader`](chrome.md#slideheader).
+`Content`, `Split`, `Points`, `Cards`, `Steps`, `Compare`, `Numbers`, and `Code` also take `act`, `tag`, and `creeds`. They go to [`SlideHeader`](chrome.md#slideheader) and show when the layout has a `title`.
 
 ## Reveals
 

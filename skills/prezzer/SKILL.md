@@ -41,8 +41,10 @@ The generated repository is the contract: `index.html` is the entry, `src/main.t
 | `prezzer/chrome`                  | `SlideHeader`, `StatRail`, `CreedChip`, `RolloutBadge`, `Starfield`, `SlideArt` (plus the shell overlays for custom shells)                |
 | `prezzer/widgets`                 | `DeckWidgetHandle`, `useWidgetRegistration` (plus `SlideWidgetProvider` for manual composition). **Not re-exported from the root**         |
 | `prezzer/theme`, `prezzer/motion` | Focused imports of the same tokens and variants the root exports                                                                           |
+| `prezzer/markdown`                | `markdownSlides(data)` for decks that build markdown slide data themselves; `.md` imports need no call                                     |
+| `prezzer/render`                  | `renderDeck`, `prepareFilm`, `startFilm`: the film clock behind `prezzer render`, for scripts that film pages                              |
 | `prezzer/styles.css`              | The shell and chrome styles; import once in the entry                                                                                      |
-| `prezzer/bun-plugin`              | Keeps linked local dev on one React/Motion instance                                                                                        |
+| `prezzer/bun-plugin`              | Compiles `.md` slides, resolves `public/` paths, and keeps linked local dev on one React/Motion instance                                   |
 
 The table and the references are curated working sets, not exhaustive export inventories. [references/api.md](references/api.md) and [references/chrome.md](references/chrome.md) go deeper, and `packages/engine/src` is the final word.
 
@@ -85,7 +87,7 @@ A strong deck has a factual outline, a timing budget, a narrative arc, a compres
 ## Gotchas that bite fastest
 
 - **Serve with `prezzer dev`, never plain `bun index.html`.** The bare HTML server SPA-fallbacks every unmatched path, so `<img src="/art/x.png">`, `fetch("/shots/a.json")`, and CSS `url(/fonts/x.woff2)` return the HTML page while the bake works fine. The starter's `bun dev` script already runs `prezzer dev`, which serves `public/` correctly; for how it serves `public/`, see [references/verification.md](references/verification.md).
-- **The bake inlines only literal asset paths.** `prezzer build` string-matches rooted paths against the built output; a runtime-constructed path like `` `/art/${id}.png` `` is never inlined and silently breaks offline. Keep asset paths literal.
+- **The bake inlines only literal asset paths.** `prezzer build` string-matches rooted paths against the built output; a runtime-constructed path like `` `/art/${id}.png` `` is never inlined and breaks offline. The build warns about files in `public/` that nothing names. Keep asset paths literal.
 - **`<Beat>` wrappers are motion-transformed**, so they become the containing block for absolutely-positioned children. `bottom`-anchoring lands at the wrapper's flow position, not the slide bottom. Prefer flow layout inside beats.
 - **Hash routing is positional and mixed-index.** `#16` is the sixteenth slide, not outline id `S16`, and the beat suffix is 0-indexed, so `#4.2` is slide four with two reveals already fired.
 

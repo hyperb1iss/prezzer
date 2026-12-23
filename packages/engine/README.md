@@ -1,6 +1,13 @@
-# 🎭 prezzer
+# prezzer
 
-> _Cinematic presentations as code. Bun-native, React-powered, one offline HTML file._
+<p align="center">
+  <a href="https://hyperb1iss.github.io/prezzer/">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/hyperb1iss/prezzer/main/docs/brand/banner-still.svg">
+      <img src="https://raw.githubusercontent.com/hyperb1iss/prezzer/main/docs/brand/banner.svg" alt="prezzer: cinematic presentations as code" width="100%">
+    </picture>
+  </a>
+</p>
 
 [![npm](https://img.shields.io/npm/v/prezzer?logo=npm&logoColor=white&color=e135ff)](https://www.npmjs.com/package/prezzer)
 [![License](https://img.shields.io/github/license/hyperb1iss/prezzer?color=80ffea)](https://github.com/hyperb1iss/prezzer/blob/main/LICENSE)
@@ -13,24 +20,38 @@ For a new deck, use the scaffolder:
 bun create prezzer my-talk
 ```
 
-To add Prezzer to an existing Bun and React project:
+See it live: [the demo](https://hyperb1iss.github.io/prezzer/) and [every theme](https://hyperb1iss.github.io/prezzer/gallery/).
+
+## Adding it to an existing Bun project
 
 ```bash
 bun add prezzer react react-dom motion
+bun add -d bun-plugin-tailwind tailwindcss @types/react @types/react-dom
 ```
+
+Register the plugins in `bunfig.toml`. The dev server needs them for markdown slides, `public/` paths, and Tailwind:
+
+```toml
+[serve.static]
+plugins = ["prezzer/bun-plugin", "bun-plugin-tailwind"]
+```
+
+Leave out the Tailwind plugin and its packages if you don't use Tailwind. Then mount the deck from a script your `index.html` loads:
 
 ```tsx
 import { Deck, type SlideDef } from "prezzer";
+import { Cover } from "prezzer/layouts";
+import { createRoot } from "react-dom/client";
 import "prezzer/styles.css";
 
 const slides: SlideDef[] = [
-  { id: "S1", title: "hello", component: HelloSlide },
+  { id: "S1", title: "hello", component: () => <Cover title="hello" /> },
 ];
 
-export function App() {
-  return <Deck slides={slides} />;
-}
+createRoot(document.getElementById("root")!).render(<Deck slides={slides} />);
 ```
+
+Typefaces are not in the package. `themeFontStylesheets` lists the stylesheet URLs for each theme, and each one goes in `index.html` as a `<link rel="stylesheet">`; see the [theming reference](https://github.com/hyperb1iss/prezzer/blob/main/skills/prezzer/references/theming.md#the-catalog). Run `bunx prezzer dev` to work on the deck and `bunx prezzer build` to bake it.
 
 ## Entry points
 
@@ -46,13 +67,22 @@ export function App() {
 
 ## CLI
 
+The starter's scripts run these for you. Anywhere else, use `bunx`:
+
 ```bash
-prezzer dev
-prezzer build
-prezzer build talk.html --outdir release
-prezzer render --slides 2-6 --hold 2
+bunx prezzer dev
+bunx prezzer build
+bunx prezzer render --slides 2-6 --hold 2
 ```
 
-`prezzer dev` serves the deck with hot reload and rooted `public/` paths (ETag/304 and Range handling built in), on `127.0.0.1:1609` by default and bound to localhost unless `--host` says otherwise; when 1609 is busy it walks to the next free port. `prezzer build` uses Bun's browser compiler and Tailwind plugin to emit one self-contained HTML file that inlines literally referenced `public/` assets (and warns about the rest); pass `--no-minify` while diagnosing output. `prezzer render` films the deck on a virtual clock into an H.264 MP4 (or `--frames` PNGs): it bakes a source entry first or films a built `.html` as-is, and takes `--fps`, `--scale`, `--hold`, `--slides`, `--timeline`, `--crf`, `--workers`, and `--channel`. It needs `playwright-core` (`bunx playwright-core install --only-shell chromium` for the browser) and ffmpeg on `PATH`. `prezzer --version` (or `-v`) prints the engine version.
+- **`dev`** serves the deck with hot reload and `public/` files on `127.0.0.1:1609`, or the next free port. `--host` exposes it to your network.
+- **`build`** bakes the deck into one HTML file, with styles, scripts, linked web fonts, and every `public/` file your code names by a literal path. It warns about files that nothing names. `--keep-remote` leaves linked stylesheets on their CDNs, and `--no-minify` keeps the output readable.
+- **`render`** films the deck into an MP4 on a virtual clock, or into PNG frames with `--frames`. It needs ffmpeg and `playwright-core`.
 
-Full authoring guidance lives in the [repository documentation](https://github.com/hyperb1iss/prezzer/blob/main/docs/deck-authoring.md).
+`bunx prezzer --help` lists every flag.
+
+## Documentation
+
+- [Deck authoring guide](https://github.com/hyperb1iss/prezzer/blob/main/docs/deck-authoring.md)
+- [API reference](https://github.com/hyperb1iss/prezzer/blob/main/skills/prezzer/references/api.md)
+- [Moving a deck from 0.3](https://github.com/hyperb1iss/prezzer/blob/main/skills/prezzer/references/theming.md#coming-from-03)

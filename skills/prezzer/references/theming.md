@@ -50,7 +50,7 @@ const theme = createTheme({ colors: { accent: "#ff7a59" } }, blueprint);
 | `textMuted`       | `#9fa2bd`     | Secondary text, still readable from the back row             |
 | `onPrimary`       | `#0a0a12`     | Text set on a `primary` fill                                 |
 
-Every built-in theme holds text at 7:1 and muted text, series colors, and state colors at 4.5:1 or better on its grounds. Because contrast is symmetric, `background` is also a safe text color on a solid `primary`, `secondary`, `accent`, or `highlight` fill. Keep that property when you recolor.
+Every built-in theme holds text at 7:1 and muted text at 4.5:1 or better on all of its grounds, and series and state colors at 4.5:1 on `background`. A few of those colors drop to about 4:1 on `surfaceElevated`, so check small colored text on raised panels. Because contrast is symmetric, `background` is also a safe text color on a solid `primary`, `secondary`, `accent`, or `highlight` fill. Keep that property when you recolor.
 
 `themeSeries(theme)` returns `[primary, secondary, accent, highlight]`, the order acts, cards, and charts take their colors in.
 
@@ -134,3 +134,14 @@ const theme = createTheme({
 | glow `coral`, `yellow`       | glow `accent`, `highlight`                   |
 | glow `green`                 | glow `success`                               |
 | `glowPulse`                  | `glowPulse(color)`, now a factory            |
+
+The grid, progress rail, and notes were redrawn, so deck CSS that targets their old classes stops applying without an error:
+
+| 0.3                                                 | 0.4                                                                      |
+| --------------------------------------------------- | ------------------------------------------------------------------------ |
+| `prezzer-grid-card-title`, `prezzer-grid-card-meta` | `prezzer-grid-title`, `prezzer-grid-meta`                                |
+| `prezzer-grid-legend-item`                          | `prezzer-grid-act`                                                       |
+| `prezzer-grid-card-badge`                           | removed; the badge is part of `prezzer-grid-meta`                        |
+| `prezzer-progress-dot`                              | `prezzer-progress-step`, with the visible line in `prezzer-progress-bar` |
+| `prezzer-progress-dots`, `prezzer-progress-label`   | removed; steps sit directly in `prezzer-progress-act`                    |
+| `prezzer-speaker-note`                              | removed; style `.prezzer-speaker-notes-list li`                          |

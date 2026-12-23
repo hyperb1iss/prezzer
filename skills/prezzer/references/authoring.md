@@ -21,14 +21,14 @@ Keep every live number, commit hash, date, and status badge in one `src/data/fac
 ```ts
 export const facts = {
   decksShipped: 12,
-  engineVersion: "0.2.0",
-  lastVerified: "2026-07-10",
+  engineVersion: "0.4.0",
+  lastVerified: "2026-12-23",
 } as const;
 ```
 
 ## Speaker notes are performance cues
 
-Notes render in the `n` overlay next to the slide id, deep marker, and beat position. Write them as short imperative cues (`"pause before the reveal"`, `"demo starts on space"`, `"skip S14 if past :40"`), not paragraphs to read aloud.
+Notes render in the `n` overlay next to the slide title, deep marker, and beat position. Write them as short imperative cues (`"pause before the reveal"`, `"demo starts on space"`, `"skip S14 if past :40"`), not paragraphs to read aloud.
 
 ## The canvas is fixed
 

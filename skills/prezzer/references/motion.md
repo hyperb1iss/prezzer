@@ -32,23 +32,23 @@ All are spring-driven except `glitch` (0.25s tween) and `morph` (0.5s tween). Va
 
 Ready-made `Variants` for `motion.*` elements. Unless noted, animate `initial="hidden" animate="visible"`.
 
-| Variant                            | Motion                                                                     |
-| ---------------------------------- | -------------------------------------------------------------------------- |
-| `fadeInUp`                         | Rise 30px + fade, smooth spring                                            |
-| `scaleIn`                          | Scale from 0.9, bouncy                                                     |
-| `snapIn`                           | Scale down from 1.08 + blur, snappy. For hero moments                      |
-| `staggerContainer` / `staggerItem` | Parent + children list reveal, 80ms stagger                                |
-| `counterVariants`                  | Stat pop, bouncy with delay                                                |
-| `progressFill`                     | Bar fill; pass progress 0 to 1 via `custom`                                |
-| `checkmarkPop`                     | Delayed scale pop for completion marks                                     |
-| `drawLine`                         | SVG `pathLength` draw over 1.5s                                            |
-| `drawFromCenter`                   | Accent line scaleX from center                                             |
-| `glowPulse(color)`                 | Factory: looping glow breath. States `idle` / `pulse`                      |
-| `glowBloom(color, delay?)`         | Factory: glow appears after the element lands                              |
-| `scanSweep`                        | One scanline pass on slide enter                                           |
-| `crtFlicker`                       | Subtle terminal flicker. States `idle` / `flicker`                         |
-| `hoverLift`                        | Not variants: a `whileHover` value (lift + shadow)                         |
-| `typing`                           | Config object: `charDelay` 25ms, `wordDelay` 80ms, `cursorBlinkRate` 800ms |
+| Variant                            | Motion                                                                                                  |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `fadeInUp`                         | Rise 30px + fade, smooth spring                                                                         |
+| `scaleIn`                          | Scale from 0.9, bouncy                                                                                  |
+| `snapIn`                           | Scale down from 1.08 + blur, snappy. For hero moments                                                   |
+| `staggerContainer` / `staggerItem` | Parent + children list reveal, 80ms stagger                                                             |
+| `counterVariants`                  | Stat pop, bouncy with delay                                                                             |
+| `progressFill`                     | Bar fill; pass progress 0 to 1 via `custom`                                                             |
+| `checkmarkPop`                     | Delayed scale pop for completion marks                                                                  |
+| `drawLine`                         | SVG `pathLength` draw over 1.5s                                                                         |
+| `drawFromCenter`                   | Accent line scaleX from center                                                                          |
+| `glowPulse(color)`                 | Factory: looping glow breath. States `idle` / `pulse`                                                   |
+| `glowBloom(color, delay?)`         | Factory: glow appears after the element lands                                                           |
+| `scanSweep`                        | One scanline pass on slide enter                                                                        |
+| `crtFlicker`                       | Subtle terminal flicker. States `idle` / `flicker`                                                      |
+| `hoverLift`                        | Not variants: a `whileHover` value (lift + shadow)                                                      |
+| `typing`                           | Config object: `charDelay` 0.025 and `wordDelay` 0.08 in seconds, `cursorBlinkRate` 800 in milliseconds |
 
 `getTransitionVariants(type)` and `getTransitionSpring(type)` return the enter/exit variants and spring for any `TransitionType`. Only custom shells that replace `SlideContainer` need them.
 

@@ -130,9 +130,33 @@ To use another web font, link its stylesheet and name the family in `createTheme
 }
 ```
 
+## Rehearse and present
+
+Open the built `dist/index.html` and press `f` for fullscreen. The keys you will use most:
+
+- `space` or a clicker's forward button advances; `←` steps back
+- `p` opens the presenter window, with your notes, the next beat, and a talk timer. Put it on your laptop and the deck on the projector
+- `g` shows every slide, for jumping around during questions
+- `b` covers the screen, and `b` or `space` brings it back
+- `d` flips slides that read `useDenyMode()` into their failure path
+
+Press `?` in any deck for the full list. A slide that throws shows an error card in its place, and the rest of the deck keeps working.
+
 ## Export a PDF
 
 Open the built artifact with `?print` appended (works from `file://` too) and print from the browser: every slide renders as one fully revealed page sized to the design canvas. Speaker notes stay out of the pages; hand the deck itself to anyone who needs the interactive version.
+
+## Export a video
+
+`prezzer render` films the deck into an MP4. It needs ffmpeg and a headless Chromium, once per deck repository:
+
+```bash
+bun add -d playwright-core
+bunx playwright-core install --only-shell chromium
+bunx prezzer render --hold 2
+```
+
+`--hold` sets the seconds on each beat, `--slides 3-5` films part of the talk, and `--scale 2` films in 4K. The [render reference](../skills/prezzer/references/render.md) covers per-beat timing and embedded clips.
 
 ## Verify what gets presented
 

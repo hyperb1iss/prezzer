@@ -2,7 +2,7 @@
 
 The `woff2` files in `public/fonts/` are baked into the artifact by
 `prezzer build` so the deck presents with its full typography offline.
-This is the airplane-mode path from
+This is the self-hosted option from
 [docs/deck-authoring.md](../../docs/deck-authoring.md#fonts).
 
 | Files                      | Family        | Source                                             | License                   |

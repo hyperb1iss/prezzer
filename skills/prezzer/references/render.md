@@ -15,14 +15,16 @@ and `ffmpeg` on `PATH` (`brew install ffmpeg`, `apt install ffmpeg`, `winget ins
 
 ## Commands that cover most requests
 
+`bunx` runs the copy installed in the deck.
+
 ```bash
-prezzer render                              # bake index.html, film the whole deck to dist/index.mp4
-prezzer render --slides 3-5                 # one stretch of the talk
-prezzer render --scale 2                    # 3840x2160 from the 1920x1080 stage
-prezzer render --hold 2 --out talk.mp4      # two seconds per beat
-prezzer render --timeline render.json       # per-slide and per-beat timing
-prezzer render dist/index.html              # film an existing build as-is
-prezzer render --frames frames/             # PNG sequence (frame-000000.png, ...) instead of an MP4
+bunx prezzer render                              # bake index.html, film the whole deck to dist/index.mp4
+bunx prezzer render --slides 3-5                 # one stretch of the talk
+bunx prezzer render --scale 2                    # 3840x2160 from the 1920x1080 stage
+bunx prezzer render --hold 2 --out talk.mp4      # two seconds per beat
+bunx prezzer render --timeline render.json       # per-slide and per-beat timing
+bunx prezzer render dist/index.html              # film an existing build as-is
+bunx prezzer render --frames frames/             # PNG sequence (frame-000000.png, ...) instead of an MP4
 ```
 
 The deck argument decides whether a bake happens. A source entry (an HTML file whose scripts load by path, like the starter's `index.html`) bakes into `dist/` first, remote fonts included, then the baked file is filmed. A built single-file deck renders exactly as given, so any prezzer build works, including one that was emailed to you.
@@ -120,7 +122,7 @@ await video.close();
 await browser.close();
 ```
 
-`prepareFilm` must run before the context opens a page. Pass `captured: false` to `advance` on frames you will not capture; page state stays identical and videos skip the decode.
+`prepareFilm` must run before the context opens a page. Call `film.advance(ms, false)` for frames you will not capture; page state stays identical and videos skip the decode.
 
 ## Throughput
 

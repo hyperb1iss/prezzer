@@ -4,11 +4,15 @@
 
 ## Prepare
 
-1. Update both package versions and the scaffolder's default engine spec in `packages/create-prezzer/src/index.ts`. A test asserts the default matches the engine version, so `bun test` catches a missed bump. (`PREZZER_PACKAGE_SPEC` overrides the default for local smoke tests against a tarball.)
+1. Update the version in each of these files. A test covers only the scaffolder's default, so go through the whole list:
+   - `package.json`, `packages/engine/package.json`, and `packages/create-prezzer/package.json`
+   - the scaffolder's default engine spec in `packages/create-prezzer/src/index.ts`
+   - the placeholder in `.github/ISSUE_TEMPLATE/bug.yml`
+   - the header of `skills/prezzer/references/api.md`
 2. Run `bun install` to refresh `bun.lock`.
 3. Run `bun run check` and `bun run build`.
 4. Dry-run pack both packages and read the file lists.
-5. Scaffold one deck against a real engine tarball and gate it.
+5. Scaffold a deck in every theme against a real engine tarball, and gate each one.
 
 ```bash
 bun pm pack --dry-run --cwd packages/engine
@@ -24,9 +28,11 @@ PREZZER_PACKAGE_SPEC=file:/tmp/prezzer-pack/prezzer-X.Y.Z.tgz \
 cd /tmp/smoke-talk && bun run check && bun run build
 ```
 
+Repeat it with `--theme` for each of the eight themes, because every theme loads different fonts. Each build should end with `works offline` and print no warning. Open a few of the built files with the network off.
+
 ## Release notes
 
-Generate the draft with [git-iris](https://github.com/hyperb1iss/git-iris), which analyzes the real range and writes the notes with the configured Anthropic model (Claude Opus 5 in the global config):
+Generate the draft with [git-iris](https://github.com/hyperb1iss/git-iris), which reads the real commit range, or write it by hand:
 
 ```bash
 git-iris release-notes --from <previous-tag> --to HEAD --raw > /tmp/notes.md
@@ -61,4 +67,11 @@ Create the GitHub release with the generated notes (see Release notes above). Pu
 1. `packages/engine`
 2. `packages/create-prezzer`
 
-Verify both npm package pages and scaffold one clean deck with `bun create prezzer` after the workflow completes.
+npm accepts a package a few minutes before anyone can install it, so a green workflow is not the end. Wait until both of these print `200`:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" https://registry.npmjs.org/prezzer/X.Y.Z
+curl -s -o /dev/null -w "%{http_code}\n" https://registry.npmjs.org/create-prezzer/X.Y.Z
+```
+
+Then check both npm pages and scaffold a clean deck with `bun create prezzer`. Don't publish again while you wait: npm never accepts the same version twice.
